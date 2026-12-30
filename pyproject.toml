@@ -1,0 +1,21 @@
+[project]
+name = "fastapi-semantic-mcp-creator"
+version = "0.1.0"
+description = "A Copier template for FastAPI applications whose MCP tools carry semantic annotations"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "copier>=9",
+    "pytest",
+    "pyyaml",
+    "rdflib>=7",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

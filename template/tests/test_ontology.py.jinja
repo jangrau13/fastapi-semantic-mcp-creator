@@ -1,0 +1,25 @@
+"""The ontology is consistent: HermiT, run through Owlready2, classifies it without an inconsistent class."""
+
+import os
+import shutil
+import subprocess
+
+import pytest
+from owlready2 import sync_reasoner
+
+from {{ package }}.semantic import ontology
+
+
+def java_runs() -> bool:
+    """Whether a Java runtime answers on the PATH, which HermiT needs."""
+    java = shutil.which("java")
+    return java is not None and subprocess.run([java, "-version"], capture_output=True, check=False).returncode == 0
+
+
+@pytest.mark.skipif(
+    not java_runs() and not os.environ.get("CI"),
+    reason="HermiT runs on Java: install a Java runtime, such as Eclipse Temurin from https://adoptium.net, to run this test",
+)
+def test_hermit_finds_no_inconsistent_class() -> None:
+    sync_reasoner(ontology.world, infer_property_values=False, debug=0)
+    assert list(ontology.world.inconsistent_classes()) == []

@@ -1,0 +1,11 @@
+t:close_ticket sm:precondition t:Open ; sm:target onto:Ticket ; sm:input t:CloseTicketInput ; sm:output t:TicketView .
+
+t:Open a sh:NodeShape ;
+    sm:on sm:Target ;
+    sh:description "the ticket is open" ;
+    sh:property [ sh:path onto:status ; sh:hasValue "open" ] .
+
+t:CloseTicketInput a sh:NodeShape ;
+    sh:property
+        [ sh:path t:resolution ; sh:name "resolution" ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ;
+          sh:description "how the ticket was resolved" ; sh:minLength 1 ] .

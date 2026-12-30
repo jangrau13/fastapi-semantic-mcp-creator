@@ -1,0 +1,19 @@
+t:queue_report sm:precondition t:Prioritized ; sm:input t:QueueReportInput ; sm:output t:QueueReport .
+
+t:Prioritized a sh:NodeShape ;
+    sm:on sm:Environment ;
+    sh:description "every ticket has a priority" ;
+    sh:targetClass onto:Ticket ;
+    sh:property [ sh:path onto:priority ; sh:minCount 1 ] .
+
+t:QueueReportInput a sh:NodeShape .
+
+t:QueueReport a sh:NodeShape ;
+    sh:description "the state of the ticket queue" ;
+    sh:property
+        [ sh:path t:waiting ; sh:name "waiting" ; sh:datatype xsd:integer ; sh:minCount 1 ; sh:maxCount 1 ;
+          sh:description "how many tickets are open" ] ,
+        [ sh:path t:closed ; sh:name "closed" ; sh:datatype xsd:integer ; sh:minCount 1 ; sh:maxCount 1 ;
+          sh:description "how many tickets are closed" ] ,
+        [ sh:path t:urgent ; sh:name "urgent" ; sh:datatype xsd:integer ; sh:minCount 1 ; sh:maxCount 1 ;
+          sh:description "how many open tickets have a high priority" ] .

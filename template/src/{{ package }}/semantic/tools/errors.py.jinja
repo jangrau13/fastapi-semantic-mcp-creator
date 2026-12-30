@@ -1,0 +1,17 @@
+"""Service errors as tool errors: a tool runs its service call inside `as_tool_error()`, and the client reads the message."""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from fastmcp.exceptions import ToolError
+
+from ...domain.errors import DomainError
+
+
+@contextmanager
+def as_tool_error() -> Iterator[None]:
+    """Raises a service error of the block as a tool error with the error's message."""
+    try:
+        yield
+    except DomainError as error:
+        raise ToolError(str(error)) from error

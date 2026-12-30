@@ -1,0 +1,16 @@
+"""Semantic tools of the about area: each calls the about service and maps the result to its output model."""
+
+from fastmcp_semantic import SemanticTools
+
+from ...dependencies import get_about_service
+from ..models import AboutView, about_view
+
+
+def about() -> AboutView:
+    """tells what the application is"""
+    return about_view(get_about_service().about())
+
+
+def register(semantic: SemanticTools) -> None:
+    """Serves the area's tools on `semantic`."""
+    semantic.tool(read_only=True)(about)

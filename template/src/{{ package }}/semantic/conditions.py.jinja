@@ -1,0 +1,22 @@
+"""The preconditions the tools state and the facts they declare.
+
+A condition is an Owlready2 class expression over the ontology's classes and properties, or a SHACL shape in Turtle for
+what OWL cannot say. A tool names it in a parameter's type: `Where[C, condition]` for its target, `Holds[condition]` for
+the environment (a condition with `every=`). A fact is what a changing tool makes true and returns as `Declares[fact]`.
+"""
+{%- if example %}
+
+from fastmcp_semantic import Condition, Fact
+
+from .models import TicketRef
+from .ontology import onto
+
+Open = Condition("Open", onto.status.value("open"), description="the ticket is open")
+"""On a ticket: it waits for work."""
+
+Prioritized = Condition("Prioritized", onto.priority.min(1), every=TicketRef, description="every ticket has a priority")
+"""On the environment: the client knows the priority of every ticket it holds."""
+
+Escalated = Fact("Escalated", description="a ticket was escalated in this session")
+"""Made true by escalate_ticket for the session that called it."""
+{%- endif %}

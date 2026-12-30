@@ -1,0 +1,36 @@
+# {{ project_name }}
+
+{{ description }} A FastAPI application whose MCP tools carry semantic annotations from fastmcp-semantic, with the ontology in Owlready2.
+
+## Setup
+
+When `.claude/skills/fastapi` is missing, run `uv sync`, then install the skills FastAPI and FastMCP publish:
+
+```
+uvx library-skills install --skill fastapi --yes --claude
+npx skills add https://gofastmcp.com --skill fastmcp-server
+```
+
+The `fastapi` skill ships with the installed FastAPI and matches its version. For FastMCP, read https://gofastmcp.com/llms.txt and the pages it links before writing FastMCP code.
+
+## Commands
+
+- `uv run pytest` after every change.
+- `uv run fastapi dev` serves the app; the MCP server answers at /mcp.
+- `uv run python -m {{ package }}.semantic.listing` prints the registry the tools publish.
+
+## Rules
+
+- Read `.claude/skills/semantic-app/structure.md` before adding or moving code and `.claude/skills/semantic-app/semantics.md` before touching the ontology, a condition or a tool.
+- Business rules live in the services under `src/{{ package }}/domain/`. Routers and semantic tools only translate between their protocol and a service call.
+- Every class or property a tool names is declared in {% if ontology_source == 'python' %}`src/{{ package }}/semantic/ontology.py`{% else %}`src/{{ package }}/semantic/{{ package }}.ttl`{% endif %}.
+- A precondition is a parameter type (`Target`, `Where`, `Holds`), never an `if` inside a tool.
+- Each change comes with tests at the layer it touches: services, REST routes, the registry, the tools over MCP.
+
+## Skills
+
+- `semantic-app`: from a domain description to a running application.
+- `ontology`: classes, properties and restrictions, classified with HermiT.
+- `semantic-tool`: a tool in an area, with its preconditions and tests.
+- `registry-check`: print and test the registry; call the server as an MCP client.
+- `fastapi` and `fastmcp-server`: everything else about routes, dependencies, settings, databases, security, testing, deployment and MCP servers.

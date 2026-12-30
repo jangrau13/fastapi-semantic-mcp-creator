@@ -1,0 +1,8 @@
+t:escalate_ticket sm:precondition t:Open ; sm:target onto:Ticket ; sm:input t:EscalateTicketInput ;
+    sm:output t:EscalateTicketOutput .
+
+t:EscalateTicketInput a sh:NodeShape .
+
+t:EscalateTicketOutput a sh:NodeShape ; sm:declares t:Escalated .
+
+t:Escalated sh:description "a ticket was escalated in this session" .

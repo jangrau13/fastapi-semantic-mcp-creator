@@ -1,0 +1,72 @@
+"""The services without HTTP and without MCP."""
+{%- if example %}
+
+import pytest
+
+from {{ package }}.domain.errors import TicketClosed, TicketNotFound
+from {{ package }}.domain.models import Closing, NewTicket, Priority, Status
+from {{ package }}.domain.services import TicketService
+from {{ package }}.domain.store import InMemoryTicketStore
+
+
+def service() -> TicketService:
+    return TicketService(InMemoryTicketStore())
+
+
+def test_an_opened_ticket_is_open_with_its_priority() -> None:
+    tickets = service()
+    ticket = tickets.open(NewTicket(title="printer jams", priority=Priority.HIGH))
+    assert ticket.status == Status.OPEN
+    assert tickets.get(ticket.id) == ticket
+
+
+def test_a_ticket_opens_with_a_normal_priority_by_default() -> None:
+    assert service().open(NewTicket(title="printer jams")).priority == Priority.NORMAL
+
+
+def test_closing_keeps_the_resolution() -> None:
+    tickets = service()
+    ticket = tickets.open(NewTicket(title="printer jams"))
+    closed = tickets.close(ticket.id, Closing(resolution="cleared the tray"))
+    assert closed.status == Status.CLOSED
+    assert closed.resolution == "cleared the tray"
+
+
+def test_a_closed_ticket_neither_closes_again_nor_escalates() -> None:
+    tickets = service()
+    ticket = tickets.open(NewTicket(title="printer jams"))
+    tickets.close(ticket.id, Closing(resolution="cleared the tray"))
+    with pytest.raises(TicketClosed):
+        tickets.close(ticket.id, Closing(resolution="again"))
+    with pytest.raises(TicketClosed):
+        tickets.escalate(ticket.id)
+
+
+def test_escalating_raises_the_priority_to_high() -> None:
+    tickets = service()
+    ticket = tickets.open(NewTicket(title="printer jams"))
+    assert tickets.escalate(ticket.id).priority == Priority.HIGH
+
+
+def test_an_unknown_ticket_is_not_found() -> None:
+    with pytest.raises(TicketNotFound):
+        service().get("ticket-404")
+
+
+def test_the_summary_counts_waiting_closed_and_urgent_tickets() -> None:
+    tickets = service()
+    tickets.open(NewTicket(title="printer jams", priority=Priority.HIGH))
+    tickets.open(NewTicket(title="screen flickers"))
+    done = tickets.open(NewTicket(title="mouse lost"))
+    tickets.close(done.id, Closing(resolution="found it"))
+    summary = tickets.summary()
+    assert (summary.waiting, summary.closed, summary.urgent) == (2, 1, 1)
+{%- else %}
+
+from {{ package }}.domain.services import AboutService
+
+
+def test_the_about_service_tells_the_name_and_the_description() -> None:
+    about = AboutService("demo", "a demo").about()
+    assert (about.name, about.description) == ("demo", "a demo")
+{%- endif %}

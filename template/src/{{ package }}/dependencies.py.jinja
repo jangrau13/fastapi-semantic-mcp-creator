@@ -1,0 +1,50 @@
+"""The settings and the services, each made once per process.
+
+Routers receive them through the `Annotated` aliases below. Semantic tools call the provider functions directly: the add-on
+reads every tool parameter that is no target, witness or `Facts` as a tool input, so a tool takes no dependency parameter.
+"""
+
+from functools import cache
+from typing import Annotated
+
+from fastapi import Depends
+
+from .config import Settings
+{%- if example %}
+from .domain.services import TicketService
+from .domain.store import InMemoryTicketStore
+{%- else %}
+from .domain.services import AboutService
+{%- endif %}
+
+
+@cache
+def get_settings() -> Settings:
+    """The settings, read from the environment when first asked."""
+    return Settings()
+{%- if example %}
+
+
+@cache
+def get_ticket_service() -> TicketService:
+    """The ticket service over the process's store."""
+    return TicketService(InMemoryTicketStore())
+{%- else %}
+
+
+@cache
+def get_about_service() -> AboutService:
+    """The service telling what the application is."""
+    settings = get_settings()
+    return AboutService(settings.title, settings.description)
+{%- endif %}
+
+{%- if example %}
+
+
+TicketServiceDep = Annotated[TicketService, Depends(get_ticket_service)]
+{%- else %}
+
+
+AboutServiceDep = Annotated[AboutService, Depends(get_about_service)]
+{%- endif %}

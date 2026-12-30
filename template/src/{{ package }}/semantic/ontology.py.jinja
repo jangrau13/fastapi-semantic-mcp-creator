@@ -1,0 +1,76 @@
+{%- if ontology_source == 'python' -%}
+"""The ontology the tools name, declared with Owlready2: the vocabulary an MCP client shares with this application.
+
+Every class a tool names (its target, a precondition's class, a field's class) is declared here; a client whose
+vocabulary lacks a class cannot use the tools that name it.
+"""
+{% if example %}
+from owlready2 import DataProperty, FunctionalProperty, Thing, World
+{%- else %}
+from owlready2 import World
+{%- endif %}
+
+IRI = "{{ ontology_iri }}"
+"""The ontology's base IRI."""
+
+PREFIX = "onto"
+"""The prefix the registry writes the ontology's IRIs with."""
+
+world = World()
+onto = world.get_ontology(IRI)
+{%- if example %}
+
+with onto:
+
+    class Ticket(Thing):
+        pass
+
+    class status(DataProperty, FunctionalProperty):
+        domain = [Ticket]
+        range = [str]
+
+    class priority(DataProperty, FunctionalProperty):
+        domain = [Ticket]
+        range = [str]
+
+
+Ticket.comment = ["a support request"]
+status.comment = ["whether the ticket waits for work: open or closed"]
+priority.comment = ["how urgent the ticket is: low, normal or high"]
+{%- endif %}
+{%- else -%}
+"""The ontology the tools name, read from {{ package }}.ttl beside this module into Owlready2: the vocabulary an MCP client
+shares with this application.
+
+Every class a tool names (its target, a precondition's class, a field's class) is declared in the Turtle file; a client
+whose vocabulary lacks a class cannot use the tools that name it. The file is package data, read through
+importlib.resources, so a built wheel carries it. Owlready2 reads RDF/XML, OWL/XML and N-Triples, so rdflib parses the
+Turtle and hands Owlready2 its N-Triples.
+"""
+
+import io
+from importlib.resources import files
+
+from owlready2 import Ontology, World
+from rdflib import Graph
+
+IRI = "{{ ontology_iri }}"
+"""The ontology's base IRI."""
+
+PREFIX = "onto"
+"""The prefix the registry writes the ontology's IRIs with."""
+
+SOURCE = files("{{ package }}.semantic").joinpath("{{ package }}.ttl")
+"""The Turtle file, a resource of this package."""
+
+
+def load(world: World, iri: str, turtle: str) -> Ontology:
+    """The ontology of `iri` in `world`, read from the Turtle text `turtle`."""
+    triples = Graph().parse(data=turtle, format="turtle").serialize(format="nt", encoding="utf-8")
+    ontology: Ontology = world.get_ontology(iri).load(fileobj=io.BytesIO(triples), format="ntriples")
+    return ontology
+
+
+world = World()
+onto = load(world, IRI, SOURCE.read_text(encoding="utf-8"))
+{%- endif %}

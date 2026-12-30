@@ -1,0 +1,26 @@
+"""Service errors as HTTP responses: a route runs its service call inside `as_http_error()`."""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from fastapi import HTTPException, status
+
+from ..domain.errors import Conflict, DomainError, NotFound
+
+
+def status_of(error: DomainError) -> int:
+    """The HTTP status of a service error, by its base class."""
+    if isinstance(error, NotFound):
+        return status.HTTP_404_NOT_FOUND
+    if isinstance(error, Conflict):
+        return status.HTTP_409_CONFLICT
+    return status.HTTP_400_BAD_REQUEST
+
+
+@contextmanager
+def as_http_error() -> Iterator[None]:
+    """Raises a service error of the block as an HTTP error with the error's message."""
+    try:
+        yield
+    except DomainError as error:
+        raise HTTPException(status_code=status_of(error), detail=str(error)) from error

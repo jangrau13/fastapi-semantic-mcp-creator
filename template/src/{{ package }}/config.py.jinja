@@ -1,0 +1,14 @@
+"""Settings read from the environment, each variable prefixed with {{ package | upper }}_."""
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """The application's settings."""
+
+    model_config = SettingsConfigDict(env_prefix="{{ package | upper }}_")
+
+    title: str = {{ project_name | tojson }}
+    description: str = {{ description | tojson }}
+    data_namespace: str = "https://{{ package | replace('_', '-') }}.example/data#"
+    """The IRI namespace of the application's objects: an object of id `x` is `<data_namespace>x` to MCP clients."""

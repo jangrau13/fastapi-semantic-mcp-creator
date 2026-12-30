@@ -1,0 +1,36 @@
+{%- set ontology_file = 'src/' ~ package ~ '/semantic/ontology.py' if ontology_source == 'python' else 'src/' ~ package ~ '/semantic/' ~ package ~ '.ttl' -%}
+# How the semantics join the application
+
+fastmcp-semantic publishes, in each tool's `_meta`, the class the tool acts on, its precondition as a SHACL shape, and the shapes of its input and output, as JSON-LD. An MCP client reads them to decide which tool fits an object and whether a call is allowed before it makes it.
+
+## The ontology is the shared vocabulary
+
+Every class and property a tool names is declared in `{{ ontology_file }}`: the target's class, a precondition's classes and properties, and the class of every field typed with a bound model, `Object[C]` or `Kind[C]`, nested models included. A client whose vocabulary lacks a class cannot use the tools that name it, and the add-on refuses a target or a precondition focus that is a class of the application's own models. `tests/test_registry.py` fails when a tool names an IRI of the ontology that it does not declare.
+
+## Entities and value objects
+
+- An entity is a thing with identity that the ontology has a class for, such as a ticket. Its data is a plain model in `src/{{ package }}/domain/models.py`. The semantic layer adds a bound model in `src/{{ package }}/semantic/models.py`, as `class TicketRef(SemanticModel, of=onto.Ticket)`, which declares no field: it crosses as the object's IRI and a label, may be a tool's target and may be a precondition's focus (`every=TicketRef`).
+- An object's IRI is the data namespace of `src/{{ package }}/config.py` followed by its domain id: `object_iri(id)` writes it and `object_id(iri)` reads it back.
+- A value object (an address, an amount, a report) stays a plain Pydantic model. The add-on publishes it as a node shape and an OWL class in the tool namespace. A plain model cannot be a target.
+
+## Output models are the contract
+
+A tool returns a model of `src/{{ package }}/semantic/models.py`, never a domain model, so the domain can change without changing what clients see. A field may be `bool`, `int`, `float`, `str`, `date`, `datetime`, `time`, a `Literal` or an `Enum` of a single datatype, another plain model, a bound model, `Object[C]`, `Kind[C]`, or a list of these. A field that may be `None` needs a default, and a list needs a default or a minimum length. `Field(description=...)` becomes `sh:description`; `pattern`, `ge`, `gt`, `le`, `lt`, `min_length` and `max_length` become SHACL facets. The model's own docstring becomes the shape's description. Field names become properties of the tool namespace, so a name keeps a single kind (data or object) across all models.
+
+## Preconditions are parameter types
+
+- `target: Target[TicketRef]`: the object the tool acts on.
+- `target: Where[TicketRef, Open]`: the object, which meets the condition `Open`.
+- `witness: Holds[Prioritized]`: a condition on the client's data as a whole; the condition names the class it checks with `every=`. The parameter is no tool input.
+
+A tool has a single precondition: either a `Where` or a `Holds`. A condition is a `Condition` in `src/{{ package }}/semantic/conditions.py`, built from an Owlready2 class expression over the ontology (`onto.status.value("open")`, `onto.priority.min(1)`, `&`, `|`, `Not`, `some`, `only`, `OneOf`), or a SHACL shape in Turtle passed as `turtle=` for what OWL cannot say. The client checks the condition against its own data before calling, so the tool holds no `if` for it. The service still enforces its business rule, and the condition states that rule to clients.
+
+## Reading and changing
+
+- A tool that only reads is `semantic.tool(read_only=True)`. A tool that deletes is `semantic.tool(destructive=True)`.
+- A changing tool calls a service. When it makes a fact true that later calls depend on, it takes `facts: Facts`, returns `Declares[Fact]` and ends with `return facts.record(fact)`; the fact is a `Fact` in `src/{{ package }}/semantic/conditions.py`.
+- The add-on generates the `check` tool, which answers whether a fact holds. Facts are kept per session: the client sends its session key in the call's `_meta` under `fastmcp_semantic.terms.SESSION_KEY`, and a tool taking `Facts` refuses a call without it. `semantic.computes(fact)` registers a function that computes a fact on demand from the session key.
+
+## Thin tools
+
+A tool holds no business logic and no store access: it reads its target's id with `object_id()`, calls the service inside `as_tool_error()`, and maps the result to its output model. Its docstring is the description clients read, so it says what the tool does in a short lowercase phrase.

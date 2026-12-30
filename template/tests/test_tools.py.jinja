@@ -1,0 +1,89 @@
+"""The semantic tools through an MCP client over HTTP, as protocol revision 2026-07-28 calls them."""
+
+from fastapi.testclient import TestClient
+{%- if example %}
+
+from {{ package }}.dependencies import get_ticket_service
+from {{ package }}.domain.models import NewTicket, Priority
+from {{ package }}.main import TOOLS_NAMESPACE
+from {{ package }}.semantic.conditions import Escalated
+from {{ package }}.semantic.models import object_iri
+from tests.mcp import call, error_text, structured
+
+
+def opened(title: str, priority: Priority = Priority.NORMAL) -> str:
+    """The IRI of a ticket opened through the service."""
+    return object_iri(get_ticket_service().open(NewTicket(title=title, priority=priority)).id)
+
+
+def holds(client: TestClient, fact: str, session: str) -> bool:
+    held: bool = structured(call(client, "check", {"witness": TOOLS_NAMESPACE + fact}, session))["holds"]
+    return held
+
+
+def test_describing_a_ticket_gives_it_by_its_iri(client: TestClient) -> None:
+    iri = opened("printer jams")
+    view = structured(call(client, "describe_ticket", {"target": {"id": iri}}))
+    assert view["ticket"] == {"id": iri, "label": "printer jams"}
+    assert (view["priority"], view["status"]) == ("normal", "open")
+    assert "resolution" not in view
+
+
+def test_opening_a_ticket_gives_the_new_ticket(client: TestClient) -> None:
+    view = structured(call(client, "open_ticket", {"title": "screen flickers", "priority": "high"}))
+    assert view["priority"] == "high"
+    assert get_ticket_service().summary().urgent == 1
+
+
+def test_an_empty_title_is_refused_naming_the_field(client: TestClient) -> None:
+    text = error_text(call(client, "open_ticket", {"title": ""}))
+    assert "open_ticket" in text and "title" in text
+
+
+def test_closing_an_open_ticket_keeps_the_resolution(client: TestClient) -> None:
+    iri = opened("printer jams")
+    view = structured(call(client, "close_ticket", {"target": {"id": iri}, "resolution": "cleared the tray"}))
+    assert (view["status"], view["resolution"]) == ("closed", "cleared the tray")
+
+
+def test_a_service_error_reaches_the_client_as_a_tool_error(client: TestClient) -> None:
+    iri = opened("printer jams")
+    call(client, "close_ticket", {"target": {"id": iri}, "resolution": "cleared the tray"})
+    assert "is closed" in error_text(call(client, "close_ticket", {"target": {"id": iri}, "resolution": "again"}))
+    assert "no ticket" in error_text(call(client, "describe_ticket", {"target": {"id": object_iri("ticket-404")}}))
+
+
+def test_escalating_makes_the_fact_hold_for_the_calling_session_alone(client: TestClient) -> None:
+    iri = opened("printer jams")
+    assert not holds(client, Escalated.name, "session-escalate")
+    assert structured(call(client, "escalate_ticket", {"target": {"id": iri}}, "session-escalate")) == {}
+    assert holds(client, Escalated.name, "session-escalate")
+    assert not holds(client, Escalated.name, "session-other")
+
+
+def test_a_tool_that_records_a_fact_needs_a_session_key(client: TestClient) -> None:
+    text = error_text(call(client, "escalate_ticket", {"target": {"id": opened("printer jams")}}))
+    assert "escalate_ticket" in text and "session" in text
+
+
+def test_the_queue_report_counts_the_tickets(client: TestClient) -> None:
+    opened("printer jams", Priority.HIGH)
+    opened("screen flickers")
+    report = structured(call(client, "queue_report", {}))
+    assert report == {"waiting": 2, "closed": 0, "urgent": 1}
+{%- else %}
+
+from {{ package }}.dependencies import get_settings
+from {{ package }}.semantic.models import object_id, object_iri
+from tests.mcp import call, structured
+
+
+def test_about_tells_the_name_and_the_description(client: TestClient) -> None:
+    settings = get_settings()
+    assert structured(call(client, "about", {})) == {"name": settings.title, "description": settings.description}
+
+
+def test_an_object_id_and_its_iri_map_to_each_other() -> None:
+    assert object_id(object_iri("thing-1")) == "thing-1"
+    assert object_iri("thing-1").startswith(get_settings().data_namespace)
+{%- endif %}

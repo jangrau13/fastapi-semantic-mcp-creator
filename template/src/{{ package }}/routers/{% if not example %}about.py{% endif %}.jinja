@@ -1,0 +1,13 @@
+"""REST routes of the about area."""
+
+from fastapi import APIRouter
+
+from ..dependencies import AboutServiceDep
+from ..domain.models import About
+
+router = APIRouter(prefix="/about", tags=["about"])
+
+
+@router.get("")
+def read_about(service: AboutServiceDep) -> About:
+    return service.about()

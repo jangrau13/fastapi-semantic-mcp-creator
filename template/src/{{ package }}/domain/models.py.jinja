@@ -1,0 +1,65 @@
+"""The domain's data as plain Pydantic models: what the services take and give, free of HTTP and of semantics."""
+
+{%- if example %}
+
+from enum import StrEnum
+from typing import Annotated
+
+from pydantic import BaseModel, Field
+
+
+class Priority(StrEnum):
+    """How urgent a ticket is."""
+
+    LOW = "low"
+    NORMAL = "normal"
+    HIGH = "high"
+
+
+class Status(StrEnum):
+    """Whether a ticket waits for work."""
+
+    OPEN = "open"
+    CLOSED = "closed"
+
+
+class Ticket(BaseModel):
+    """A support request."""
+
+    id: str
+    title: str
+    priority: Priority
+    status: Status
+    resolution: str | None = None
+
+
+class NewTicket(BaseModel):
+    """What opening a ticket needs."""
+
+    title: Annotated[str, Field(min_length=1)]
+    priority: Priority = Priority.NORMAL
+
+
+class Closing(BaseModel):
+    """What closing a ticket needs."""
+
+    resolution: Annotated[str, Field(min_length=1)]
+
+
+class QueueSummary(BaseModel):
+    """How many tickets are in each state."""
+
+    waiting: int
+    closed: int
+    urgent: int
+{%- else %}
+
+from pydantic import BaseModel
+
+
+class About(BaseModel):
+    """What the application is."""
+
+    name: str
+    description: str
+{%- endif %}

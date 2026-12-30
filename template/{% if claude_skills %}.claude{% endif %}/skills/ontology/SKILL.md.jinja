@@ -1,0 +1,72 @@
+{%- set ontology_file = 'src/' ~ package ~ '/semantic/ontology.py' if ontology_source == 'python' else 'src/' ~ package ~ '/semantic/' ~ package ~ '.ttl' -%}
+---
+name: ontology
+description: Adds or changes classes, properties and restrictions of this application's ontology in {{ 'Python with Owlready2' if ontology_source == 'python' else 'Turtle, loaded with Owlready2' }}, and classifies it with HermiT. Use when a tool needs a class or property the ontology lacks, or when the domain's vocabulary changes.
+---
+
+# Change the ontology
+
+The ontology is the vocabulary clients share with the application (see [semantics.md](../semantic-app/semantics.md)). It lives in `{{ ontology_file }}`, under the base IRI `{{ ontology_iri }}`, and other modules reach it as `onto` from `src/{{ package }}/semantic/ontology.py`.
+
+## Add a class or a property
+{% if ontology_source == 'python' %}
+Declare it inside the `with onto:` block, then give it a comment after the block:
+
+```python
+with onto:
+
+    class Customer(Thing):
+        pass
+
+    class reportedBy(ObjectProperty):
+        domain = [Ticket]
+        range = [Customer]
+
+    class email(DataProperty, FunctionalProperty):
+        domain = [Customer]
+        range = [str]
+
+
+Customer.comment = ["a person who reports tickets"]
+```
+
+A subclass names its parent (`class Printer(Device)`); a restriction joins `is_a` (`Ticket.is_a.append(reportedBy.some(Customer))`). Import the Owlready2 names you use from `owlready2`.
+{%- else %}
+Write it in Turtle under the `:` prefix, which is the ontology's base IRI:
+
+```turtle
+:Customer a owl:Class ;
+    rdfs:comment "a person who reports tickets" .
+
+:reportedBy a owl:ObjectProperty ;
+    rdfs:domain :Ticket ;
+    rdfs:range :Customer .
+
+:email a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain :Customer ;
+    rdfs:range xsd:string .
+```
+
+A subclass is `:Printer rdfs:subClassOf :Device`; a restriction is a blank node under `rdfs:subClassOf` (`[ a owl:Restriction ; owl:onProperty :reportedBy ; owl:someValuesFrom :Customer ]`). `src/{{ package }}/semantic/ontology.py` reads the file as package data through `importlib.resources`, so a built wheel carries it, parses it with rdflib and loads its N-Triples into Owlready2, since Owlready2 reads no Turtle. Keep the file beside that module.
+{%- endif %}
+
+Name classes in UpperCamelCase and properties in lowerCamelCase or snake_case, as the existing terms do. Code names them as `onto.Customer` and `onto.reportedBy`.
+
+## Rules
+
+- Declare every class and property a tool names: targets, condition classes and properties, and the classes of fields typed with a bound model, `Object[C]` or `Kind[C]`.
+- A data property a condition compares with `value()` has a datatype range; a property a condition counts with `min()` or `max()` is functional when a single value is meant.
+- Renaming or removing a term changes the registry clients rely on: change the tools and conditions naming it in the same change.
+- Keep the tool namespace of `src/{{ package }}/main.py` apart from the ontology's IRI; the application's own models live there, not in the ontology.
+
+## Classify with HermiT
+
+`tests/test_ontology.py` runs HermiT through Owlready2's `sync_reasoner` and fails on an inconsistent class. HermiT needs a Java runtime. Without it the test is skipped on a local run and fails on CI, whose workflow installs Java; install a Java runtime locally before trusting a change to restrictions. To see what HermiT infers:
+
+```
+uv run python -c "from owlready2 import sync_reasoner; from {{ package }}.semantic.ontology import onto, world; sync_reasoner(world); print([(c, c.is_a) for c in onto.classes()])"
+```
+
+## Then
+
+Run `uv run pytest`. `tests/test_registry.py` checks that every ontology IRI a tool names is declared.

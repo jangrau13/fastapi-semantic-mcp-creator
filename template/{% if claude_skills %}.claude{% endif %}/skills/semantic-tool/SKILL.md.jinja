@@ -1,0 +1,39 @@
+---
+name: semantic-tool
+description: Adds a semantic MCP tool to an area of this application, with its output model, target, precondition (Target, Where, Holds), the service it calls, and its registry and MCP tests. Use when clients need a new operation as an MCP tool, or when a tool's inputs, outputs or preconditions change.
+---
+
+# Add a semantic tool
+
+Read [semantics.md](../semantic-app/semantics.md) first. The tool calls a service operation; when the operation does not exist yet, add it to `src/{{ package }}/domain/services.py` with its tests before the tool.
+
+## Steps
+
+1. Pick the area file, `src/{{ package }}/semantic/tools/<area>.py`, creating it with a `register(semantic)` function and registering it in `src/{{ package }}/main.py` when the area has no tools yet.
+2. Name the tool with a snake_case verb phrase (`close_ticket`); `check` is taken by the add-on.
+3. Decide the target. A tool acting on an object of an ontology class takes `target: Target[XRef]`, where `XRef` is the bound model of that class in `src/{{ package }}/semantic/models.py`; add the bound model when it is missing, and the class with the `ontology` skill when the ontology lacks it.
+4. Decide the precondition. A condition on the target makes the target `Where[XRef, Condition]`; a condition on the client's data as a whole is a parameter `witness: Holds[Condition]` whose condition has `every=`. Write the `Condition` in `src/{{ package }}/semantic/conditions.py`. A tool has a single precondition.
+5. Declare the inputs as parameters, each `Annotated[type, Field(description=...)]` with its constraints, a default where it is optional.
+6. Declare the output: a plain model in `src/{{ package }}/semantic/models.py` with a lowercase docstring and a mapping function from the domain model, or `Declares[Fact]` with a `facts: Facts` parameter when the tool's result is a fact made true for the session.
+7. Write the body: `object_id(target.id)` for the target's domain id, the service call inside `as_tool_error()`, the mapping to the output model. Give the function a short lowercase docstring: clients read it as the tool's description.
+8. Register it in the area's `register()`: `semantic.tool(read_only=True)(name)` for a read, `semantic.tool()(name)` for a change, `semantic.tool(destructive=True)(name)` for a deletion.
+
+```python
+def close_ticket(
+    target: Where[TicketRef, Open],  # type: ignore[valid-type]
+    resolution: Annotated[str, Field(min_length=1, description="how the ticket was resolved")],
+) -> TicketView:
+    """closes an open ticket with its resolution"""
+    with as_tool_error():
+        ticket = get_ticket_service().close(object_id(target.id), Closing(resolution=resolution))
+    return ticket_view(ticket)
+```
+
+## Tests
+
+- `tests/test_tools.py`: call the tool with `call()` of `tests/mcp.py`, check `structured()` of a successful call and `error_text()` of each refusal (a service error, a missing or invalid input). A tool taking `Facts` gets a session key as the last argument of `call()`, and `check` then tells whether the fact holds for that session alone.
+- `tests/test_registry.py`: assert the tool's target, its precondition with `sm:on` (`SM.Target` or `SM.Environment`) and a declared fact, as the existing tests do. The `registry-check` skill prints what the tool publishes.
+
+## Then
+
+Run `uv run pytest`.

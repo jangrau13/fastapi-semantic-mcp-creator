@@ -1,0 +1,17 @@
+t:describe_ticket sm:target onto:Ticket ; sm:input t:DescribeTicketInput ; sm:output t:TicketView .
+
+t:DescribeTicketInput a sh:NodeShape .
+
+t:TicketView a sh:NodeShape ;
+    sh:description "a support ticket as the tools show it" ;
+    sh:property
+        [ sh:path t:ticket ; sh:name "ticket" ; sh:class onto:Ticket ; sh:minCount 1 ; sh:maxCount 1 ;
+          sh:description "the ticket" ] ,
+        [ sh:path t:title ; sh:name "title" ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ;
+          sh:description "what the customer asks for" ] ,
+        [ sh:path t:priority ; sh:name "priority" ; sh:in ( "low" "normal" "high" ) ; sh:minCount 1 ; sh:maxCount 1 ;
+          sh:description "how urgent the ticket is" ] ,
+        [ sh:path t:status ; sh:name "status" ; sh:in ( "open" "closed" ) ; sh:minCount 1 ; sh:maxCount 1 ;
+          sh:description "whether the ticket waits for work" ] ,
+        [ sh:path t:resolution ; sh:name "resolution" ; sh:datatype xsd:string ; sh:maxCount 1 ;
+          sh:description "how the ticket was resolved" ] .

@@ -1,0 +1,81 @@
+"""The models the tools take and give: bound models for the ontology's entities and plain models for everything else.
+
+A bound model (`class TicketRef(SemanticModel, of=onto.Ticket)`) is the ontology's class: it crosses as the object's IRI
+and a label, may be a tool's target and may be a precondition's focus. A plain model is published as a shape and an OWL
+class of the tool namespace. These models are the tools' contract with MCP clients, so they stay apart from the domain
+models, which may change without changing what clients see.
+"""
+
+from typing import Annotated
+
+from pydantic import BaseModel, Field
+{%- if example %}
+
+from fastmcp_semantic import SemanticModel
+{%- endif %}
+
+from ..dependencies import get_settings
+{%- if example %}
+from ..domain.models import Priority, Status, Ticket
+from .ontology import onto
+{%- else %}
+from ..domain.models import About
+{%- endif %}
+
+
+def object_iri(object_id: str) -> str:
+    """The IRI MCP clients know the object of id `object_id` by."""
+    return get_settings().data_namespace + object_id
+
+
+def object_id(iri: str) -> str:
+    """The id of the object an MCP client names by `iri`; an IRI outside the data namespace is kept whole, so no object has it."""
+    return iri.removeprefix(get_settings().data_namespace)
+{%- if example %}
+
+
+class TicketRef(SemanticModel, of=onto.Ticket):
+    """A ticket by its IRI."""
+
+
+class TicketView(BaseModel):
+    """a support ticket as the tools show it"""
+
+    ticket: Annotated[TicketRef, Field(description="the ticket")]
+    title: Annotated[str, Field(description="what the customer asks for")]
+    priority: Annotated[Priority, Field(description="how urgent the ticket is")]
+    status: Annotated[Status, Field(description="whether the ticket waits for work")]
+    resolution: Annotated[str | None, Field(description="how the ticket was resolved")] = None
+
+
+class QueueReport(BaseModel):
+    """the state of the ticket queue"""
+
+    waiting: Annotated[int, Field(description="how many tickets are open")]
+    closed: Annotated[int, Field(description="how many tickets are closed")]
+    urgent: Annotated[int, Field(description="how many open tickets have a high priority")]
+
+
+def ticket_view(ticket: Ticket) -> TicketView:
+    """The view of a domain ticket."""
+    return TicketView(
+        ticket=TicketRef(id=object_iri(ticket.id), label=ticket.title),
+        title=ticket.title,
+        priority=ticket.priority,
+        status=ticket.status,
+        resolution=ticket.resolution,
+    )
+{%- else %}
+
+
+class AboutView(BaseModel):
+    """what the application is"""
+
+    name: Annotated[str, Field(description="the application's name")]
+    description: Annotated[str, Field(description="what the application does")]
+
+
+def about_view(about: About) -> AboutView:
+    """The view of the domain's description of the application."""
+    return AboutView(name=about.name, description=about.description)
+{%- endif %}

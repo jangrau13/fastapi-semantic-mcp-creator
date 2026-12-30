@@ -1,0 +1,60 @@
+# How the application is laid out
+
+The layout follows FastAPI's [Bigger Applications](https://fastapi.tiangolo.com/tutorial/bigger-applications/) guide: a package with a main module, a dependencies module and a routers subpackage. Two subpackages join it: `src/{{ package }}/domain/` holds the operations and `src/{{ package }}/semantic/` holds the MCP side. The `fastapi` skill states how to write routes, dependencies, settings, responses and tests; this file states where things go.
+
+```
+src/{{ package }}/
+  main.py               app, include_router per area, the SemanticTools set, register() per area
+  config.py             Settings (pydantic-settings)
+  dependencies.py       get_settings() and a get_<area>_service() per area, made once per process
+  domain/
+    models.py           plain Pydantic models of the domain
+    services.py         a service class per area: the operations and their business rules
+    errors.py           DomainError, NotFound, Conflict and their subclasses
+    store.py            a store interface and its implementations, for an area that keeps data
+  routers/
+    <area>.py           REST routes of an area
+    errors.py           as_http_error(): DomainError to HTTPException
+  semantic/
+    ontology.py         the ontology the tools name
+    conditions.py       Condition and Fact objects
+    models.py           bound models, tool output models, object_iri() and object_id()
+    listing.py          prints the registry
+    tools/
+      <area>.py         tool functions of an area and its register(semantic)
+      errors.py         as_tool_error(): DomainError to ToolError
+tests/
+  conftest.py           the client fixture, fresh services per test
+  mcp.py                MCP requests over HTTP
+  test_services.py, test_api.py, test_registry.py, test_tools.py, test_errors.py, test_ontology.py
+```
+
+## Layers
+
+- Routers and semantic tools call services. Services use the store and the domain models. Nothing below calls upward, and nothing under `src/{{ package }}/domain/` imports `fastapi`, `fastmcp`, `fastmcp_semantic` or `owlready2`.
+- A business rule lives in a service and nowhere else, so a REST route and a tool doing the same thing share its code and its tests.
+- A router validates the request, calls the service inside `as_http_error()` and returns the domain model.
+- A tool states its target and precondition in its parameter types, calls the service inside `as_tool_error()` and maps the result to its output model in `src/{{ package }}/semantic/models.py`.
+- An area is a domain concept with its own service. It gets `src/{{ package }}/routers/<area>.py` and `src/{{ package }}/semantic/tools/<area>.py` of the same name, and `src/{{ package }}/main.py` adds both with `app.include_router(<area>.router)` and `<area>_tools.register(semantic)`.
+
+## Reaching services
+
+Routes receive a service through its `Annotated` alias in `src/{{ package }}/dependencies.py`. Tools call `get_<area>_service()` directly: the add-on reads every tool parameter that is no `Target`, `Where`, `Holds` or `Facts` as a tool input, so a tool takes no dependency parameter. The provider is cached, so a route and a tool share the instance, and `tests/conftest.py` clears the cache before each test.
+
+## Errors
+
+A service raises a subclass of `NotFound` or `Conflict` from `src/{{ package }}/domain/errors.py`, with a message that names the object. `as_http_error()` turns it into 404 or 409 and `as_tool_error()` into a tool error carrying the message. A new kind of refusal gets a new base class in `src/{{ package }}/domain/errors.py` and a branch in `src/{{ package }}/routers/errors.py`.
+
+## Tests per layer
+
+| Change | Test file | How |
+|---|---|---|
+| service | `tests/test_services.py` | the service over a fresh store, no HTTP |
+| route | `tests/test_api.py` | the `client` fixture of `tests/conftest.py` |
+| tool | `tests/test_tools.py` | `call()` of `tests/mcp.py`, with a session key where facts are recorded |
+| tool declaration | `tests/test_registry.py` | the statements of the tool's semantic metadata |
+| ontology | `tests/test_ontology.py` | HermiT finds no inconsistent class |
+
+## Elsewhere
+
+Routes, dependencies, settings, databases behind the store, security, testing and deployment follow the `fastapi` skill, and the result lands in the layer this file names: a database goes behind the store interface, authentication of REST routes in `src/{{ package }}/dependencies.py`. MCP server features beyond semantic tools (resources, prompts, authentication on `app.mcp()`) follow the `fastmcp-server` skill.

@@ -1,0 +1,45 @@
+"""REST routes of the tickets area: each validates its input, calls the ticket service and maps its errors to HTTP."""
+
+from fastapi import APIRouter, status
+
+from ..dependencies import TicketServiceDep
+from ..domain.models import Closing, NewTicket, QueueSummary, Ticket
+from .errors import as_http_error
+
+router = APIRouter(prefix="/tickets", tags=["tickets"])
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+def open_ticket(new: NewTicket, service: TicketServiceDep) -> Ticket:
+    return service.open(new)
+
+
+@router.get("")
+def list_tickets(service: TicketServiceDep) -> list[Ticket]:
+    return service.all()
+
+
+@router.get("/summary")
+def summarize_tickets(service: TicketServiceDep) -> QueueSummary:
+    return service.summary()
+
+
+@router.get("/{ticket_id}")
+def read_ticket(ticket_id: str, service: TicketServiceDep) -> Ticket:
+    with as_http_error():
+        ticket = service.get(ticket_id)
+    return ticket
+
+
+@router.post("/{ticket_id}/escalate")
+def escalate_ticket(ticket_id: str, service: TicketServiceDep) -> Ticket:
+    with as_http_error():
+        ticket = service.escalate(ticket_id)
+    return ticket
+
+
+@router.post("/{ticket_id}/close")
+def close_ticket(ticket_id: str, closing: Closing, service: TicketServiceDep) -> Ticket:
+    with as_http_error():
+        ticket = service.close(ticket_id, closing)
+    return ticket

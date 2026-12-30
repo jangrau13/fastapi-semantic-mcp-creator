@@ -1,0 +1,76 @@
+"""The application's operations and their business rules, in plain Python: routers and semantic tools both call them."""
+{%- if example %}
+
+from .errors import TicketClosed, TicketNotFound
+from .models import Closing, NewTicket, Priority, QueueSummary, Status, Ticket
+from .store import TicketStore
+
+
+class TicketService:
+    """Opens, reads, escalates and closes tickets kept in a store."""
+
+    def __init__(self, store: TicketStore) -> None:
+        self._store = store
+
+    def open(self, new: NewTicket) -> Ticket:
+        """Opens a ticket."""
+        ticket = Ticket(id=self._store.new_id(), title=new.title, priority=new.priority, status=Status.OPEN)
+        self._store.put(ticket)
+        return ticket
+
+    def get(self, ticket_id: str) -> Ticket:
+        """The ticket of the id."""
+        ticket = self._store.get(ticket_id)
+        if ticket is None:
+            raise TicketNotFound(ticket_id)
+        return ticket
+
+    def all(self) -> list[Ticket]:
+        """Every ticket."""
+        return self._store.all()
+
+    def escalate(self, ticket_id: str) -> Ticket:
+        """Raises an open ticket's priority to high."""
+        ticket = self._open_ticket(ticket_id)
+        escalated = ticket.model_copy(update={"priority": Priority.HIGH})
+        self._store.put(escalated)
+        return escalated
+
+    def close(self, ticket_id: str, closing: Closing) -> Ticket:
+        """Closes an open ticket with its resolution."""
+        ticket = self._open_ticket(ticket_id)
+        closed = ticket.model_copy(update={"status": Status.CLOSED, "resolution": closing.resolution})
+        self._store.put(closed)
+        return closed
+
+    def summary(self) -> QueueSummary:
+        """How many tickets wait, how many are closed and how many of the waiting are urgent."""
+        tickets = self._store.all()
+        waiting = [t for t in tickets if t.status == Status.OPEN]
+        return QueueSummary(
+            waiting=len(waiting),
+            closed=len(tickets) - len(waiting),
+            urgent=sum(1 for t in waiting if t.priority == Priority.HIGH),
+        )
+
+    def _open_ticket(self, ticket_id: str) -> Ticket:
+        """The ticket of the id, which must be open: a closed ticket does not change."""
+        ticket = self.get(ticket_id)
+        if ticket.status == Status.CLOSED:
+            raise TicketClosed(ticket_id)
+        return ticket
+{%- else %}
+
+from .models import About
+
+
+class AboutService:
+    """Tells what the application is."""
+
+    def __init__(self, name: str, description: str) -> None:
+        self._about = About(name=name, description=description)
+
+    def about(self) -> About:
+        """The application's name and description."""
+        return self._about
+{%- endif %}

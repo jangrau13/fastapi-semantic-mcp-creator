@@ -1,0 +1,22 @@
+{%- set provider = 'get_ticket_service' if example else 'get_about_service' -%}
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+
+from {{ package }}.dependencies import {{ provider }}
+from {{ package }}.main import app
+
+
+@pytest.fixture(scope="session")
+def client() -> Iterator[TestClient]:
+    """The application served in process with its lifespan running, once per test session: the MCP server's session
+    manager runs a single time per process."""
+    with TestClient(app, base_url="http://localhost") as client:
+        yield client
+
+
+@pytest.fixture(autouse=True)
+def fresh_services() -> None:
+    """Every test starts from new services, which the routes and the tools then share."""
+    {{ provider }}.cache_clear()

@@ -1,0 +1,79 @@
+_min_copier_version: "9.0.0"
+_subdirectory: template
+
+project_name:
+  type: str
+  help: Distribution name, in lowercase letters, digits and dashes
+  default: my-app
+  validator: >-
+    {% if not (project_name | regex_search('^[a-z][a-z0-9-]*$')) %}
+    Use lowercase letters, digits and dashes, starting with a letter.
+    {% endif %}
+
+package:
+  type: str
+  help: Python package under src/
+  default: "{{ project_name | replace('-', '_') }}"
+  validator: >-
+    {% if not (package | regex_search('^[a-z][a-z0-9_]*$')) %}
+    Use lowercase letters, digits and underscores, starting with a letter.
+    {% elif package in ['onto', 'sh', 'xsd', 'rdfs', 'sm'] %}
+    The registry uses {{ package }} as a prefix already; choose another name.
+    {% endif %}
+
+description:
+  type: str
+  help: A sentence on what the application does
+  default: A FastAPI application whose MCP tools carry semantic annotations
+
+namespace:
+  type: str
+  help: IRI namespace of the tool terms (shapes, inputs, outputs, conditions, facts)
+  default: "https://{{ package | replace('_', '-') }}.example/terms#"
+  validator: >-
+    {% if not (namespace.endswith('#') or namespace.endswith('/')) %}
+    The namespace ends in # or /.
+    {% endif %}
+
+ontology_source:
+  type: str
+  help: Where the ontology's classes and properties are declared
+  choices:
+    Python classes in semantic/ontology.py: python
+    A Turtle file beside semantic/ontology.py, loaded with Owlready2: file
+  default: python
+
+ontology_iri:
+  type: str
+  help: Base IRI of the ontology
+  default: "https://{{ package | replace('_', '-') }}.example/onto#"
+  validator: >-
+    {% if not (ontology_iri.endswith('#') or ontology_iri.endswith('/')) %}
+    The ontology IRI ends in # or /.
+    {% elif ontology_iri == namespace %}
+    The ontology IRI and the tool namespace differ.
+    {% endif %}
+
+example:
+  type: bool
+  help: Generate a worked help desk domain with tests (else a single read-only tool)
+  default: true
+
+claude_skills:
+  type: bool
+  help: Generate CLAUDE.md and the skills in .claude/skills/
+  default: true
+
+ci:
+  type: str
+  help: Continuous integration
+  choices:
+    GitHub Actions: github
+    No CI: none
+  default: github
+
+addon_path:
+  type: str
+  help: Absolute path of a local fastmcp-semantic checkout, used by the template's own tests
+  default: ""
+  when: false

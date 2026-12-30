@@ -1,0 +1,61 @@
+"""Semantic tools of the tickets area: each states its target and precondition in its types, calls the ticket service
+and maps the result to its output model."""
+
+from typing import Annotated
+
+from fastmcp_semantic import Declares, Facts, Holds, SemanticTools, Target, Where
+from pydantic import Field
+
+from ...dependencies import get_ticket_service
+from ...domain.models import Closing, NewTicket, Priority
+from ..conditions import Escalated, Open, Prioritized
+from ..models import QueueReport, TicketRef, TicketView, object_id, ticket_view
+from .errors import as_tool_error
+
+
+def describe_ticket(target: Target[TicketRef]) -> TicketView:  # type: ignore[valid-type]
+    """gives a ticket's title, priority and status"""
+    with as_tool_error():
+        ticket = get_ticket_service().get(object_id(target.id))
+    return ticket_view(ticket)
+
+
+def open_ticket(
+    title: Annotated[str, Field(min_length=1, description="what the customer asks for")],
+    priority: Annotated[Priority, Field(description="how urgent the ticket is")] = Priority.NORMAL,
+) -> TicketView:
+    """opens a ticket"""
+    ticket = get_ticket_service().open(NewTicket(title=title, priority=priority))
+    return ticket_view(ticket)
+
+
+def close_ticket(
+    target: Where[TicketRef, Open],  # type: ignore[valid-type]
+    resolution: Annotated[str, Field(min_length=1, description="how the ticket was resolved")],
+) -> TicketView:
+    """closes an open ticket with its resolution"""
+    with as_tool_error():
+        ticket = get_ticket_service().close(object_id(target.id), Closing(resolution=resolution))
+    return ticket_view(ticket)
+
+
+def escalate_ticket(target: Where[TicketRef, Open], facts: Facts) -> Declares[Escalated]:  # type: ignore[valid-type]
+    """raises an open ticket's priority to high"""
+    with as_tool_error():
+        get_ticket_service().escalate(object_id(target.id))
+    return facts.record(Escalated)
+
+
+def queue_report(prioritized: Holds[Prioritized]) -> QueueReport:  # type: ignore[valid-type]
+    """counts the waiting, closed and urgent tickets"""
+    summary = get_ticket_service().summary()
+    return QueueReport(waiting=summary.waiting, closed=summary.closed, urgent=summary.urgent)
+
+
+def register(semantic: SemanticTools) -> None:
+    """Serves the area's tools on `semantic`."""
+    semantic.tool(read_only=True)(describe_ticket)
+    semantic.tool()(open_ticket)
+    semantic.tool()(close_ticket)
+    semantic.tool()(escalate_ticket)
+    semantic.tool(read_only=True)(queue_report)

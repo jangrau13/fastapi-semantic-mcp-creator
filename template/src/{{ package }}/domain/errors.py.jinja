@@ -1,0 +1,31 @@
+"""The errors services raise. Routers map them to HTTP responses and semantic tools to tool errors, by their base class."""
+
+
+class DomainError(Exception):
+    """A request the services refuse."""
+
+
+class NotFound(DomainError):
+    """A request naming something the application does not hold."""
+
+
+class Conflict(DomainError):
+    """A request the current state of the application does not allow."""
+{%- if example %}
+
+
+class TicketNotFound(NotFound):
+    """No ticket has the id."""
+
+    def __init__(self, ticket_id: str) -> None:
+        super().__init__(f"no ticket has the id {ticket_id}")
+        self.ticket_id = ticket_id
+
+
+class TicketClosed(Conflict):
+    """The ticket is closed, so it cannot change."""
+
+    def __init__(self, ticket_id: str) -> None:
+        super().__init__(f"ticket {ticket_id} is closed")
+        self.ticket_id = ticket_id
+{%- endif %}

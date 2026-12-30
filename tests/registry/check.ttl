@@ -1,0 +1,7 @@
+t:check sm:role sm:Check ; sm:input t:CheckInput ; sm:output t:CheckOutput .
+
+t:CheckInput a sh:NodeShape ;
+    sh:property [ sh:path t:witness ; sh:name "witness" ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+t:CheckOutput a sh:NodeShape ;
+    sh:property [ sh:path t:holds ; sh:name "holds" ; sh:datatype xsd:boolean ; sh:minCount 1 ; sh:maxCount 1 ] .

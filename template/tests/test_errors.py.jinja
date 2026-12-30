@@ -1,0 +1,26 @@
+"""Service errors as HTTP errors and as tool errors, by their base class."""
+
+import pytest
+from fastapi import HTTPException
+from fastmcp.exceptions import ToolError
+
+from {{ package }}.domain.errors import Conflict, DomainError, NotFound
+from {{ package }}.routers.errors import as_http_error
+from {{ package }}.semantic.tools.errors import as_tool_error
+
+
+@pytest.mark.parametrize(("error", "status"), [(NotFound("gone"), 404), (Conflict("busy"), 409), (DomainError("refused"), 400)])
+def test_a_service_error_becomes_an_http_error_of_its_status(error: DomainError, status: int) -> None:
+    with pytest.raises(HTTPException) as raised, as_http_error():
+        raise error
+    assert (raised.value.status_code, raised.value.detail) == (status, str(error))
+
+
+def test_a_service_error_becomes_a_tool_error_with_its_message() -> None:
+    with pytest.raises(ToolError, match="busy"), as_tool_error():
+        raise Conflict("busy")
+
+
+def test_other_errors_pass_through() -> None:
+    with pytest.raises(KeyError), as_http_error():
+        raise KeyError("no service error")

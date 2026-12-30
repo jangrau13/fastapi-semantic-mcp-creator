@@ -1,0 +1,8 @@
+t:open_ticket sm:input t:OpenTicketInput ; sm:output t:TicketView .
+
+t:OpenTicketInput a sh:NodeShape ;
+    sh:property
+        [ sh:path t:title ; sh:name "title" ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ;
+          sh:description "what the customer asks for" ; sh:minLength 1 ] ,
+        [ sh:path t:priority ; sh:name "priority" ; sh:in ( "low" "normal" "high" ) ; sh:maxCount 1 ;
+          sh:description "how urgent the ticket is" ] .

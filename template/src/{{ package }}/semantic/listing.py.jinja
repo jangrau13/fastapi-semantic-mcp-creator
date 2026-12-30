@@ -1,0 +1,51 @@
+"""Prints the registry the tools publish, without a server: `uv run python -m {{ package }}.semantic.listing [--json] [tool ...]`.
+
+By default each tool's semantic metadata is printed as Turtle; with `--json` the whole `tools/list` result is printed as
+MCP clients receive it.
+"""
+
+import argparse
+import json
+from collections.abc import Sequence
+from typing import Any
+
+from fastmcp_semantic.terms import SEMANTIC_KEY
+from rdflib import Graph
+
+from ..main import semantic
+
+
+def tool_turtle(tool: dict[str, Any]) -> str:
+    """A tool's semantic metadata as Turtle, under the prefixes of its JSON-LD context."""
+    document = tool["_meta"][SEMANTIC_KEY]
+    graph = Graph().parse(data=json.dumps(document), format="json-ld")
+    for prefix, namespace in document["@context"].items():
+        graph.bind(prefix, namespace, override=True)
+    turtle: str = graph.serialize(format="turtle")
+    return turtle
+
+
+def selected(names: Sequence[str]) -> list[dict[str, Any]]:
+    """The listed tools of `names`, every tool when `names` is empty."""
+    tools: list[dict[str, Any]] = semantic.listing()["tools"]
+    unknown = sorted(set(names) - {tool["name"] for tool in tools})
+    if unknown:
+        raise SystemExit(f"no tool is named {', '.join(unknown)}")
+    return [tool for tool in tools if not names or tool["name"] in names]
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Prints the registry the tools publish.")
+    parser.add_argument("--json", action="store_true", help="print the tools/list result as JSON")
+    parser.add_argument("tools", nargs="*", help="the tools to print, every tool when none is named")
+    arguments = parser.parse_args(argv)
+    tools = selected(arguments.tools)
+    if arguments.json:
+        print(json.dumps({"tools": tools}, indent=2))
+        return
+    for tool in tools:
+        print(f"# {tool['name']}\n{tool_turtle(tool)}")
+
+
+if __name__ == "__main__":
+    main()

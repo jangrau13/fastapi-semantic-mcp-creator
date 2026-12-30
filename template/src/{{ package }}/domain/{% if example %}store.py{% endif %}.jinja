@@ -1,0 +1,52 @@
+"""Where tickets are kept: the interface the services use, and an in-memory implementation of it."""
+
+import threading
+from typing import Protocol
+
+from .models import Ticket
+
+
+class TicketStore(Protocol):
+    """Tickets by their ids."""
+
+    def new_id(self) -> str:
+        """An id no ticket has yet."""
+        ...
+
+    def get(self, ticket_id: str) -> Ticket | None:
+        """The ticket of the id, if any."""
+        ...
+
+    def put(self, ticket: Ticket) -> None:
+        """Keeps the ticket, replacing the ticket of its id."""
+        ...
+
+    def all(self) -> list[Ticket]:
+        """Every ticket, in the order the ids were made."""
+        ...
+
+
+class InMemoryTicketStore:
+    """A ticket store in a dictionary, safe across threads, emptied when the process ends."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._tickets: dict[str, Ticket] = {}
+        self._made = 0
+
+    def new_id(self) -> str:
+        with self._lock:
+            self._made += 1
+            return f"ticket-{self._made}"
+
+    def get(self, ticket_id: str) -> Ticket | None:
+        with self._lock:
+            return self._tickets.get(ticket_id)
+
+    def put(self, ticket: Ticket) -> None:
+        with self._lock:
+            self._tickets[ticket.id] = ticket
+
+    def all(self) -> list[Ticket]:
+        with self._lock:
+            return list(self._tickets.values())

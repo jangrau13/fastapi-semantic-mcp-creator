@@ -1,0 +1,21 @@
+@prefix : <{{ ontology_iri }}> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<{{ ontology_iri[:-1] if ontology_iri.endswith('#') else ontology_iri }}> a owl:Ontology .
+{%- if example %}
+
+:Ticket a owl:Class ;
+    rdfs:comment "a support request" .
+
+:status a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain :Ticket ;
+    rdfs:range xsd:string ;
+    rdfs:comment "whether the ticket waits for work: open or closed" .
+
+:priority a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain :Ticket ;
+    rdfs:range xsd:string ;
+    rdfs:comment "how urgent the ticket is: low, normal or high" .
+{%- endif %}

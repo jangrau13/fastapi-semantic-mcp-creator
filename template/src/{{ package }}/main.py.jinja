@@ -1,0 +1,28 @@
+{%- set area = 'tickets' if example else 'about' -%}
+"""The application: the REST routers of each area, and the semantic tools of each area on FastAPI's MCP server at /mcp."""
+
+from fastapi import FastAPI
+from fastmcp_semantic import SemanticTools
+
+from .dependencies import get_settings
+from .routers import {{ area }}
+from .semantic import ontology
+from .semantic.tools import {{ area }} as {{ area }}_tools
+
+TOOLS_PREFIX = "{{ package }}"
+"""The prefix the registry writes the tool terms with."""
+
+TOOLS_NAMESPACE = "{{ namespace }}"
+"""The IRI namespace of the tool terms: shapes, inputs, outputs, conditions and facts."""
+
+settings = get_settings()
+app = FastAPI(title=settings.title, description=settings.description)
+app.include_router({{ area }}.router)
+
+semantic = SemanticTools(
+    app.mcp(),
+    prefix=TOOLS_PREFIX,
+    namespace=TOOLS_NAMESPACE,
+    ontologies={ontology.PREFIX: ontology.onto},
+)
+{{ area }}_tools.register(semantic)

@@ -1,0 +1,27 @@
+{%- set ontology_file = 'src/' ~ package ~ '/semantic/ontology.py' if ontology_source == 'python' else 'src/' ~ package ~ '/semantic/' ~ package ~ '.ttl' -%}
+---
+name: semantic-app
+description: Builds or extends this FastAPI application from a domain description, area by area, with REST routes and semantic MCP tools over shared services. Use when asked to add a feature, an area or an entity, or to turn a description of a domain into a running application.
+---
+
+# Build the application from a domain description
+
+Read [structure.md](structure.md) and [semantics.md](semantics.md) first; this skill applies both in order. Install the `fastapi` skill when it is missing (see `CLAUDE.md`) and follow it for everything about routes, dependencies and settings.
+
+## Steps
+
+1. Split the description into areas: a domain concept with its own operations is an area. Name each in the plural (`tickets`, `invoices`).
+2. Per area, list the entities (things with identity that clients refer to) and the value objects. List the operations and the business rule each enforces.
+3. Add the ontology terms with the `ontology` skill: a class per entity, a property per attribute a precondition looks at, in `{{ ontology_file }}`.
+4. Write the domain: models in `src/{{ package }}/domain/models.py`, errors in `src/{{ package }}/domain/errors.py`, a store interface and its in-memory implementation where the area keeps data, and a service class in `src/{{ package }}/domain/services.py` holding every business rule. Add `tests/test_services.py` cases per operation and per refusal.
+5. Add `get_<area>_service()` and its `Annotated` alias to `src/{{ package }}/dependencies.py`, and its `cache_clear()` to the autouse fixture in `tests/conftest.py`.
+6. Write the routes in `src/{{ package }}/routers/<area>.py`, include the router in `src/{{ package }}/main.py`, and add `tests/test_api.py` cases, a refusal among them.
+7. Add a tool per operation clients need with the `semantic-tool` skill, which writes `src/{{ package }}/semantic/tools/<area>.py` and its `register()`.
+8. Check the registry with the `registry-check` skill.
+9. Run `uv run pytest` until it passes, then `uv run fastapi dev` and open http://127.0.0.1:8000/docs.
+
+## Done when
+
+- Every operation exists once, in a service, and both its route and its tool call it.
+- Every class and property a tool names is declared in `{{ ontology_file }}`.
+- `uv run pytest` passes, with tests at each layer the change touched.

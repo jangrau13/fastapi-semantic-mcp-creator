@@ -1,0 +1,86 @@
+"""The registry the tools publish: what the server lists, and the classes, targets and preconditions each tool states."""
+
+import json
+from typing import Any
+
+from fastapi.testclient import TestClient
+from fastmcp_semantic.terms import SEMANTIC_KEY, SM
+from rdflib import RDF, Graph, URIRef
+from rdflib.namespace import SH
+
+from {{ package }}.main import TOOLS_NAMESPACE, semantic
+from {{ package }}.semantic import ontology
+from tests.mcp import listed
+
+PLAIN = ("name", "description", "inputSchema", "annotations")
+
+
+def statements(tool: dict[str, Any]) -> Graph:
+    """The statements of a tool's semantic metadata."""
+    return Graph().parse(data=json.dumps(tool["_meta"][SEMANTIC_KEY]), format="json-ld")
+
+
+def offline() -> dict[str, dict[str, Any]]:
+    """The tools by name, as the tool set lists them without a server."""
+    return {tool["name"]: tool for tool in semantic.listing()["tools"]}
+
+
+def tool_statements(name: str) -> Graph:
+    """The statements of the semantic metadata of the tool `name`."""
+    return statements(offline()[name])
+
+
+def term(name: str) -> URIRef:
+    """A term of the tool namespace: a tool, a shape, a condition or a fact."""
+    return URIRef(TOOLS_NAMESPACE + name)
+
+
+def test_the_server_lists_what_the_tool_set_lists(client: TestClient) -> None:
+    online = {tool["name"]: tool for tool in listed(client)}
+    expected = offline()
+    assert sorted(online) == sorted(expected)
+    for name, tool in expected.items():
+        assert {k: online[name].get(k) for k in PLAIN} == {k: tool[k] for k in PLAIN}
+        assert online[name]["_meta"][SEMANTIC_KEY] == tool["_meta"][SEMANTIC_KEY]
+
+
+def test_every_class_and_property_a_tool_names_is_declared_in_the_ontology() -> None:
+    for name, tool in offline().items():
+        named = {str(node) for triple in statements(tool) for node in triple if isinstance(node, URIRef)}
+        for iri in sorted(i for i in named if i.startswith(ontology.IRI)):
+            assert ontology.world[iri] is not None, f"tool {name} names {iri}, which the ontology does not declare"
+{%- if example %}
+
+
+def test_describe_ticket_reads_a_ticket() -> None:
+    graph = tool_statements("describe_ticket")
+    assert (term("describe_ticket"), SM.target, URIRef(ontology.IRI + "Ticket")) in graph
+    assert (term("TicketView"), RDF.type, SH.NodeShape) in graph
+    assert offline()["describe_ticket"]["annotations"] == {"readOnlyHint": True}
+
+
+def test_close_ticket_needs_an_open_ticket() -> None:
+    graph = tool_statements("close_ticket")
+    assert (term("close_ticket"), SM.precondition, term("Open")) in graph
+    assert (term("Open"), SM.on, SM.Target) in graph
+
+
+def test_queue_report_needs_every_ticket_prioritized() -> None:
+    graph = tool_statements("queue_report")
+    assert (term("queue_report"), SM.precondition, term("Prioritized")) in graph
+    assert (term("Prioritized"), SM.on, SM.Environment) in graph
+    assert (term("Prioritized"), SH.targetClass, URIRef(ontology.IRI + "Ticket")) in graph
+
+
+def test_escalate_ticket_declares_the_escalation() -> None:
+    graph = tool_statements("escalate_ticket")
+    assert (term("EscalateTicketOutput"), SM.declares, term("Escalated")) in graph
+{%- else %}
+
+
+def test_about_reads_and_gives_its_view() -> None:
+    graph = tool_statements("about")
+    assert (term("about"), SM.output, term("AboutView")) in graph
+    assert (term("AboutView"), RDF.type, SH.NodeShape) in graph
+    assert offline()["about"]["annotations"] == {"readOnlyHint": True}
+{%- endif %}

@@ -1,0 +1,37 @@
+---
+name: registry-check
+description: Prints and tests the semantic registry this application's MCP tools publish, and calls the running server as an MCP client. Use after adding or changing a tool, a model, a condition or an ontology term, or when a client misreads a tool.
+---
+
+# Check the registry
+
+Each tool's `tools/list` entry carries its semantic metadata as JSON-LD in `_meta`, under the key `fastmcp_semantic.terms.SEMANTIC_KEY`. The add-on writes it from the tool's types when the tool is registered, so a declaration error shows at import time, naming the tool and the field.
+
+## Print it
+
+```
+uv run python -m {{ package }}.semantic.listing
+uv run python -m {{ package }}.semantic.listing close_ticket
+uv run python -m {{ package }}.semantic.listing --json
+```
+
+The first two print each tool's metadata as Turtle; `--json` prints the `tools/list` result as clients receive it. `src/{{ package }}/semantic/listing.py` reads the tool set without a server. Read the Turtle for:
+
+- `sm:target`: the ontology class the tool acts on.
+- `sm:precondition`: a shape with `sm:on sm:Target` (a `Where`) or `sm:on sm:Environment` and an `sh:targetClass` (a `Holds`).
+- `sm:input` and `sm:output`: node shapes with a property per field, `sh:minCount 1` on required fields.
+- `sm:declares`: the fact a tool makes true.
+
+A shape, condition or fact is stated in full by the first tool that names it and by its IRI alone in later tools.
+
+## Test it
+
+`tests/test_registry.py` checks that the server lists what the tool set lists, that every ontology IRI a tool names is declared, and the statements particular tools must make. Add an assertion per new target, precondition or declared fact, reading the statements with `tool_statements(name)` and comparing triples built with `term()`, `SM` and `SH`.
+
+## Call the server
+
+Start it with `uv run fastapi dev`; the MCP server answers at http://127.0.0.1:8000/mcp over stateless HTTP. In tests, `tests/mcp.py` sends requests as protocol revision 2026-07-28 expects them: a POST per request with the `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers, the revision's keys in `_meta`, and the session key under `fastmcp_semantic.terms.SESSION_KEY` where a tool records facts. Write a new test with `call()`, `listed()`, `structured()` and `error_text()` from it.
+
+## Then
+
+Run `uv run pytest`.

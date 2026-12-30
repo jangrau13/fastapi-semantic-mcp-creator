@@ -1,0 +1,53 @@
+# {{ project_name }}
+
+{{ description }}
+
+A FastAPI application whose MCP tools carry semantic annotations from [fastmcp-semantic](https://github.com/jangrau13/fastmcp-semantic): each tool publishes, in its `_meta`, the ontology class it acts on, its preconditions as SHACL shapes and the shapes of its input and output. The ontology lives in {% if ontology_source == 'python' %}`src/{{ package }}/semantic/ontology.py`{% else %}`src/{{ package }}/semantic/{{ package }}.ttl`, package data a built wheel carries,{% endif %} and is read with Owlready2.
+
+## Run
+
+```
+uv sync
+uv run pytest
+uv run fastapi dev
+```
+
+`uv sync` writes `uv.lock`; commit it. The REST API is documented at http://127.0.0.1:8000/docs and the MCP server answers at http://127.0.0.1:8000/mcp. `uv run python -m {{ package }}.semantic.listing` prints the registry the tools publish.
+
+## Agent skills
+
+FastAPI and FastMCP publish their own agent skills. Install them after `uv sync`, since FastAPI's skill ships inside the installed `fastapi` package:
+
+```
+uvx library-skills install --skill fastapi --yes --claude
+npx skills add https://gofastmcp.com --skill fastmcp-server
+```
+{%- if claude_skills %}
+
+The skills of this project in `.claude/skills/` cover what those lack: how the application is laid out, how the semantics join it, and how to add ontology terms, semantic tools and registry checks. `CLAUDE.md` holds the project's rules.
+{%- endif %}
+
+## Layout
+
+```
+src/{{ package }}/main.py           the FastAPI app, its routers and its semantic tool set
+src/{{ package }}/config.py         settings from the environment
+src/{{ package }}/dependencies.py   the settings and the services, made once per process
+src/{{ package }}/domain/           models, services and errors, free of HTTP and of semantics
+src/{{ package }}/routers/          REST routes per area
+src/{{ package }}/semantic/         ontology, conditions, tool models and tools per area
+tests/                         services, REST routes, the registry and the tools over MCP
+```
+
+## Template
+
+Generated from [fastapi-semantic-mcp-creator](https://github.com/jangrau13/fastapi-semantic-mcp-creator). `uvx copier update` pulls a later version of the template and keeps the answers in `.copier-answers.yml`.
+
+## References
+
+- FastAPI MCP servers: https://fastapi.tiangolo.com/tutorial/mcp/
+- FastAPI Bigger Applications: https://fastapi.tiangolo.com/tutorial/bigger-applications/
+- FastAPI development with AI: https://fastapi.tiangolo.com/ai-development/
+- FastMCP: https://gofastmcp.com, with https://gofastmcp.com/llms.txt as an index for agents
+- Owlready2: https://owlready2.readthedocs.io/
+- fastmcp-semantic: https://github.com/jangrau13/fastmcp-semantic
