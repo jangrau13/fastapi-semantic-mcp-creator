@@ -15,9 +15,11 @@ The `fastapi` skill ships with the installed FastAPI and matches its version. Fo
 
 ## Commands
 
-- `uv run pytest` after every change.
-- `uv run fastapi dev` serves the app; the MCP server answers at /mcp.
+- `uv run pytest` after every change.{% if example %} The tests run on a SQLite file under `tmp/`, or on Postgres when `TEST_DATABASE_URL` holds a `postgresql+psycopg://` URL.{% endif %}
+- `uv run fastapi dev` serves the app; the MCP server answers at /mcp and the read-only SPARQL endpoint at /sparql.
 - `uv run python -m {{ package }}.semantic.listing` prints the registry the tools publish.
+
+The settings in `src/{{ package }}/config.py` come from the environment; `README.md` lists them.
 
 ## Rules
 
@@ -25,11 +27,15 @@ The `fastapi` skill ships with the installed FastAPI and matches its version. Fo
 - Business rules live in the services under `src/{{ package }}/domain/`. Routers and semantic tools only translate between their protocol and a service call.
 - Every class or property a tool names is declared in {% if ontology_source == 'python' %}`src/{{ package }}/semantic/ontology.py`{% else %}`src/{{ package }}/semantic/{{ package }}.ttl`{% endif %}.
 - A precondition is a parameter type (`Target`, `Where`, `Holds`), never an `if` inside a tool.
-- Each change comes with tests at the layer it touches: services, REST routes, the registry, the tools over MCP.
+- Every entity a tool targets has an entity source in `src/{{ package }}/semantic/sources.py`, with each field a condition reads mapped to its ontology property, so SPARQL clients see the data the preconditions name.
+{%- if example %}
+- Data lives behind the store interface; services never touch SQL. A new table is a SQLModel table model beside the store that uses it.
+{%- endif %}
+- Each change comes with tests at the layer it touches: services, {% if example %}stores, {% endif %}REST routes, the registry, the tools over MCP, the SPARQL endpoint.
 
 ## Skills
 
-- `semantic-app`: from a domain description to a running application.
+- `semantic-app`: from a domain description to a running application, entity sources of the SPARQL endpoint included.
 - `ontology`: classes, properties and restrictions, classified with HermiT.
 - `semantic-tool`: a tool in an area, with its preconditions and tests.
 - `registry-check`: print and test the registry; call the server as an MCP client.

@@ -75,4 +75,5 @@ def test_an_untouched_project_updates_to_the_next_tag_without_conflicts(isolated
     assert ADDED in (project / "README.md").read_text()
     assert "_commit: v0.2.0" in (project / ".copier-answers.yml").read_text()
     source = tomllib.loads((project / "pyproject.toml").read_text())["tool"]["uv"]["sources"]["fastmcp-semantic"]
-    assert source == {"git": "https://github.com/jangrau13/fastmcp-semantic", "tag": "v0.1.0"}
+    assert source.keys() == {"git", "tag"}
+    assert source["git"] == "https://github.com/jangrau13/fastmcp-semantic"

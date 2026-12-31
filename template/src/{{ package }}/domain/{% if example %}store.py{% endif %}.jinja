@@ -1,4 +1,5 @@
-"""Where tickets are kept: the interface the services use, and an in-memory implementation of it."""
+"""Where tickets are kept: the interface the services use, and an in-memory implementation of it for tests.
+`sql_store.py` holds the SQL implementation the application runs on."""
 
 import threading
 from typing import Protocol
@@ -22,7 +23,7 @@ class TicketStore(Protocol):
         ...
 
     def all(self) -> list[Ticket]:
-        """Every ticket, in the order the ids were made."""
+        """Every ticket, in the order the tickets were first kept."""
         ...
 
 

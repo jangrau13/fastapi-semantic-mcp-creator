@@ -1,11 +1,31 @@
 {%- set provider = 'get_ticket_service' if example else 'get_about_service' -%}
+{%- if example -%}
+import os
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlmodel import SQLModel
+
+# The tests' database, set before the application reads its settings: Postgres when TEST_DATABASE_URL names it, else a
+# SQLite file under tmp/. The tests empty it, so it is never the database of the DATABASE_URL the application runs on.
+TMP = Path(__file__).resolve().parent.parent / "tmp"
+TMP.mkdir(exist_ok=True)
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{TMP / 'test.db'}"
+
+from {{ package }}.dependencies import get_engine, {{ provider }}  # noqa: E402
+from {{ package }}.domain.sql_store import create_tables  # noqa: E402
+from {{ package }}.main import app, sparql  # noqa: E402
+{%- else -%}
 from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
 
 from {{ package }}.dependencies import {{ provider }}
-from {{ package }}.main import app
+from {{ package }}.main import app, sparql
+{%- endif %}
 
 
 @pytest.fixture(scope="session")
@@ -18,5 +38,12 @@ def client() -> Iterator[TestClient]:
 
 @pytest.fixture(autouse=True)
 def fresh_services() -> None:
-    """Every test starts from new services, which the routes and the tools then share."""
+    """Every test starts from new services{% if example %} over empty tables{% endif %}, which the routes and the tools then share,
+    and from a SPARQL endpoint that keeps no dataset."""
     {{ provider }}.cache_clear()
+{%- if example %}
+    engine = get_engine()
+    SQLModel.metadata.drop_all(engine)
+    create_tables(engine)
+{%- endif %}
+    sparql.invalidate()

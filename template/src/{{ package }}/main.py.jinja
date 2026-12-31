@@ -1,12 +1,16 @@
 {%- set area = 'tickets' if example else 'about' -%}
-"""The application: the REST routers of each area, and the semantic tools of each area on FastAPI's MCP server at /mcp."""
+"""The application: the semantic tools of each area on FastAPI's MCP server at /mcp, a read-only SPARQL endpoint over the
+application's data at /sparql, and the REST routers of each area."""
 
-from fastapi import FastAPI
+from collections.abc import Iterator
+
+from fastapi import Depends, FastAPI, Request
 from fastmcp_semantic import SemanticTools
 
 from .dependencies import get_settings
 from .routers import {{ area }}
 from .semantic import ontology
+from .semantic.sources import sources
 from .semantic.tools import {{ area }} as {{ area }}_tools
 
 TOOLS_PREFIX = "{{ package }}"
@@ -15,9 +19,11 @@ TOOLS_PREFIX = "{{ package }}"
 TOOLS_NAMESPACE = "{{ namespace }}"
 """The IRI namespace of the tool terms: shapes, inputs, outputs, conditions and facts."""
 
+READS = frozenset({"GET", "HEAD", "OPTIONS"})
+"""The HTTP methods of routes that change no data."""
+
 settings = get_settings()
 app = FastAPI(title=settings.title, description=settings.description)
-app.include_router({{ area }}.router)
 
 semantic = SemanticTools(
     app.mcp(),
@@ -26,3 +32,18 @@ semantic = SemanticTools(
     ontologies={ontology.PREFIX: ontology.onto},
 )
 {{ area }}_tools.register(semantic)
+
+sparql = semantic.sparql(app, sources(), timeout=settings.sparql_timeout, row_limit=settings.sparql_row_limit)
+"""The SPARQL endpoint. It keeps the dataset it builds until a changing tool call or `invalidate()` drops it."""
+
+
+def drops_sparql_data(request: Request) -> Iterator[None]:
+    """Drops the SPARQL endpoint's dataset once a route that may change data has run, before its response goes out."""
+    try:
+        yield
+    finally:
+        if request.method not in READS:
+            sparql.invalidate()
+
+
+app.include_router({{ area }}.router, dependencies=[Depends(drops_sparql_data, scope="function")])

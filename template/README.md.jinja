@@ -12,7 +12,34 @@ uv run pytest
 uv run fastapi dev
 ```
 
-`uv sync` writes `uv.lock`; commit it. The REST API is documented at http://127.0.0.1:8000/docs and the MCP server answers at http://127.0.0.1:8000/mcp. `uv run python -m {{ package }}.semantic.listing` prints the registry the tools publish.
+`uv sync` writes `uv.lock`; commit it. The REST API is documented at http://127.0.0.1:8000/docs, the MCP server answers at http://127.0.0.1:8000/mcp and a read-only SPARQL endpoint at http://127.0.0.1:8000/sparql. `uv run python -m {{ package }}.semantic.listing` prints the registry the tools publish.
+{%- if example %}
+
+The tests run on a SQLite file under `tmp/`. With `TEST_DATABASE_URL` set to a `postgresql+psycopg://user:password@host:port/dbname` URL they run on that Postgres database, which they empty; CI does so with a Postgres service container.
+{%- endif %}
+
+## Settings
+
+Settings come from environment variables, read in `src/{{ package }}/config.py`:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `{{ package | upper }}_TITLE` | `{{ project_name }}` | the FastAPI title |
+| `{{ package | upper }}_DESCRIPTION` | the project's description | the FastAPI description |
+| `{{ package | upper }}_DATA_NAMESPACE` | `https://{{ package | replace('_', '-') }}.example/data#` | the IRI namespace of the application's objects |
+{%- if example %}
+| `DATABASE_URL` | `sqlite:///./{{ package }}.db` | the database of the ticket store; Postgres by a `postgresql+psycopg://user:password@host:port/dbname` URL |
+{%- endif %}
+| `{{ package | upper }}_SPARQL_TIMEOUT` | `10` | how many seconds a SPARQL query may run |
+| `{{ package | upper }}_SPARQL_ROW_LIMIT` | `10000` | how many rows, or statements of a graph, a SPARQL answer may hold |
+{%- if example %}
+
+The store makes its missing tables when the application first uses the database (SQLModel's `create_all`) and alters no existing table, so a changed table model needs a migration, which the application does not run.
+{%- endif %}
+
+## SPARQL endpoint
+
+`/sparql` answers SPARQL 1.1 queries over the application's data, for any client of SPARQL endpoints: a GET with a `query` parameter, or a POST of a form field `query` or of an `application/sparql-query` body. The default graph holds the objects `src/{{ package }}/semantic/sources.py` gives, in the ontology's terms; the ontology is a named graph of its base IRI. SELECT and ASK answer as `application/sparql-results+json` or `+xml`, CONSTRUCT and DESCRIBE as `text/turtle` or `application/n-triples`. Updates, `SERVICE` and `FROM` are refused. The endpoint builds its dataset in memory and keeps it until a changing tool call or REST request, so the data must fit in memory.
 
 ## Agent skills
 
@@ -30,13 +57,13 @@ The skills of this project in `.claude/skills/` cover what those lack: how the a
 ## Layout
 
 ```
-src/{{ package }}/main.py           the FastAPI app, its routers and its semantic tool set
+src/{{ package }}/main.py           the FastAPI app, its routers, its semantic tool set and its SPARQL endpoint
 src/{{ package }}/config.py         settings from the environment
-src/{{ package }}/dependencies.py   the settings and the services, made once per process
-src/{{ package }}/domain/           models, services and errors, free of HTTP and of semantics
+src/{{ package }}/dependencies.py   the settings{% if example %}, the database engine{% endif %} and the services, made once per process
+src/{{ package }}/domain/           models, services{% if example %}, stores{% endif %} and errors, free of HTTP and of semantics
 src/{{ package }}/routers/          REST routes per area
-src/{{ package }}/semantic/         ontology, conditions, tool models and tools per area
-tests/                         services, REST routes, the registry and the tools over MCP
+src/{{ package }}/semantic/         ontology, conditions, tool models, entity sources and tools per area
+tests/                         services, {% if example %}stores, {% endif %}REST routes, the registry, the tools over MCP and the SPARQL endpoint
 ```
 
 ## Template

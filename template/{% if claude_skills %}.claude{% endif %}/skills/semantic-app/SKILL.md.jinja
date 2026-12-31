@@ -1,7 +1,7 @@
 {%- set ontology_file = 'src/' ~ package ~ '/semantic/ontology.py' if ontology_source == 'python' else 'src/' ~ package ~ '/semantic/' ~ package ~ '.ttl' -%}
 ---
 name: semantic-app
-description: Builds or extends this FastAPI application from a domain description, area by area, with REST routes and semantic MCP tools over shared services. Use when asked to add a feature, an area or an entity, or to turn a description of a domain into a running application.
+description: Builds or extends this FastAPI application from a domain description, area by area, with REST routes, semantic MCP tools and SPARQL entity sources over shared services. Use when asked to add a feature, an area or an entity, an entity to the SPARQL endpoint, or to turn a description of a domain into a running application.
 ---
 
 # Build the application from a domain description
@@ -13,15 +13,28 @@ Read [structure.md](structure.md) and [semantics.md](semantics.md) first; this s
 1. Split the description into areas: a domain concept with its own operations is an area. Name each in the plural (`tickets`, `invoices`).
 2. Per area, list the entities (things with identity that clients refer to) and the value objects. List the operations and the business rule each enforces.
 3. Add the ontology terms with the `ontology` skill: a class per entity, a property per attribute a precondition looks at, in `{{ ontology_file }}`.
-4. Write the domain: models in `src/{{ package }}/domain/models.py`, errors in `src/{{ package }}/domain/errors.py`, a store interface and its in-memory implementation where the area keeps data, and a service class in `src/{{ package }}/domain/services.py` holding every business rule. Add `tests/test_services.py` cases per operation and per refusal.
+4. Write the domain: models in `src/{{ package }}/domain/models.py`, errors in `src/{{ package }}/domain/errors.py`, a store interface with its in-memory and its SQL implementation where the area keeps data (see "Store and database" in [structure.md](structure.md)), and a service class in `src/{{ package }}/domain/services.py` holding every business rule. Add `tests/test_services.py` cases per operation and per refusal{% if example %}, and the new store to `tests/test_store.py`{% endif %}.
 5. Add `get_<area>_service()` and its `Annotated` alias to `src/{{ package }}/dependencies.py`, and its `cache_clear()` to the autouse fixture in `tests/conftest.py`.
-6. Write the routes in `src/{{ package }}/routers/<area>.py`, include the router in `src/{{ package }}/main.py`, and add `tests/test_api.py` cases, a refusal among them.
+6. Write the routes in `src/{{ package }}/routers/<area>.py`, include the router in `src/{{ package }}/main.py` behind `drops_sparql_data` as the existing router is, and add `tests/test_api.py` cases, a refusal among them.
 7. Add a tool per operation clients need with the `semantic-tool` skill, which writes `src/{{ package }}/semantic/tools/<area>.py` and its `register()`.
-8. Check the registry with the `registry-check` skill.
-9. Run `uv run pytest` until it passes, then `uv run fastapi dev` and open http://127.0.0.1:8000/docs.
+8. Add an entity source per entity, as the next section says.
+9. Check the registry with the `registry-check` skill.
+10. Run `uv run pytest` until it passes, then `uv run fastapi dev` and open http://127.0.0.1:8000/docs.
+
+## Add an entity source
+
+The SPARQL endpoint at /sparql serves what `sources()` in `src/{{ package }}/semantic/sources.py` returns. Per entity:
+
+1. Pick the tool output model that shows the entity, with a field holding its bound model, as `TicketView` holds `ticket: TicketRef`; write it in `src/{{ package }}/semantic/models.py` with its mapping function when no tool returns it yet.
+2. Write a function giving every object as that model, reading through the area's service: `[ticket_view(t) for t in get_ticket_service().all()]`.
+3. Append `Entities(View, function, subject="<field of the bound model>", properties={...})` to `sources()`. Map every field a condition in `src/{{ package }}/semantic/conditions.py` reads to its ontology property, as `{"status": onto.status}`; a datatype field maps to a data property and a field of objects to an object property. The other fields keep the properties the registry publishes for them.
+4. Add a `tests/test_sparql.py` case: open an object through the REST API, query it with a SELECT over its class and mapped properties, and ASK the condition's pattern for it before and after a tool changes it.
+
+The endpoint drops its dataset after every changing tool call and after every REST request behind `drops_sparql_data`; code that changes data elsewhere calls `sparql.invalidate()` from `src/{{ package }}/main.py`.
 
 ## Done when
 
 - Every operation exists once, in a service, and both its route and its tool call it.
 - Every class and property a tool names is declared in `{{ ontology_file }}`.
+- Every entity a tool targets has an entity source, and /sparql answers a SELECT over it.
 - `uv run pytest` passes, with tests at each layer the change touched.

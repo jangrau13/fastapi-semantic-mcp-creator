@@ -4,14 +4,15 @@ The layout follows FastAPI's [Bigger Applications](https://fastapi.tiangolo.com/
 
 ```
 src/{{ package }}/
-  main.py               app, include_router per area, the SemanticTools set, register() per area
+  main.py               app, the SemanticTools set, register() per area, the SPARQL endpoint, include_router per area
   config.py             Settings (pydantic-settings)
-  dependencies.py       get_settings() and a get_<area>_service() per area, made once per process
+  dependencies.py       get_settings(){% if example %}, get_engine(){% endif %} and a get_<area>_service() per area, made once per process
   domain/
     models.py           plain Pydantic models of the domain
     services.py         a service class per area: the operations and their business rules
     errors.py           DomainError, NotFound, Conflict and their subclasses
-    store.py            a store interface and its implementations, for an area that keeps data
+    store.py            a store interface and its in-memory implementation, for an area that keeps data
+    sql_store.py        the store's SQL implementation: SQLModel table models, the engine, create_tables()
   routers/
     <area>.py           REST routes of an area
     errors.py           as_http_error(): DomainError to HTTPException
@@ -19,14 +20,15 @@ src/{{ package }}/
     ontology.py         the ontology the tools name
     conditions.py       Condition and Fact objects
     models.py           bound models, tool output models, object_iri() and object_id()
+    sources.py          the entity sources of the SPARQL endpoint
     listing.py          prints the registry
     tools/
       <area>.py         tool functions of an area and its register(semantic)
       errors.py         as_tool_error(): DomainError to ToolError
 tests/
-  conftest.py           the client fixture, fresh services per test
+  conftest.py           the client fixture, fresh services{% if example %} over empty tables{% endif %} per test
   mcp.py                MCP requests over HTTP
-  test_services.py, test_api.py, test_registry.py, test_tools.py, test_errors.py, test_ontology.py
+  test_services.py, test_api.py, test_registry.py, test_tools.py, test_errors.py, test_ontology.py, test_sparql.py{% if example %}, test_store.py{% endif %}
 ```
 
 ## Layers
@@ -35,7 +37,19 @@ tests/
 - A business rule lives in a service and nowhere else, so a REST route and a tool doing the same thing share its code and its tests.
 - A router validates the request, calls the service inside `as_http_error()` and returns the domain model.
 - A tool states its target and precondition in its parameter types, calls the service inside `as_tool_error()` and maps the result to its output model in `src/{{ package }}/semantic/models.py`.
-- An area is a domain concept with its own service. It gets `src/{{ package }}/routers/<area>.py` and `src/{{ package }}/semantic/tools/<area>.py` of the same name, and `src/{{ package }}/main.py` adds both with `app.include_router(<area>.router)` and `<area>_tools.register(semantic)`.
+- An area is a domain concept with its own service. It gets `src/{{ package }}/routers/<area>.py` and `src/{{ package }}/semantic/tools/<area>.py` of the same name, and `src/{{ package }}/main.py` adds both with `<area>_tools.register(semantic)` and `app.include_router(<area>.router, dependencies=[Depends(drops_sparql_data, scope="function")])`.
+
+## Store and database
+
+{% if example -%}
+A service reads and writes through its store interface in `src/{{ package }}/domain/store.py`, and never through SQL. The application runs on the SQL implementation in `src/{{ package }}/domain/sql_store.py`: SQLModel table models, an engine for the settings' `database_url` (from `DATABASE_URL`, a SQLite file by default, Postgres by a `postgresql+psycopg://user:password@host:port/dbname` URL) and `create_tables()`, which `get_engine()` in `src/{{ package }}/dependencies.py` calls when it first makes the engine. `create_tables()` makes missing tables and alters none: a changed table model needs a migration, which the application does not run. The in-memory implementation serves the service tests, and `tests/test_store.py` runs both implementations against the same cases. A new area that keeps data gets its own table models and store class beside these.
+{%- else -%}
+An area that keeps data gets a store interface and an in-memory implementation in store.py under `src/{{ package }}/domain/`, and a SQL implementation in sql_store.py beside it: SQLModel table models, an engine made by a cached `get_engine()` in `src/{{ package }}/dependencies.py` from a `database_url` setting read from `DATABASE_URL` (a SQLite file by default, Postgres by a `postgresql+psycopg://user:password@host:port/dbname` URL), and `SQLModel.metadata.create_all(engine)` when the engine is first made. `create_all` makes missing tables and alters none: a changed table model needs a migration. A service uses the store interface only, never SQL. Add `sqlmodel` and `psycopg[binary]` to the dependencies in `pyproject.toml`.
+{%- endif %}
+
+## SPARQL endpoint
+
+`src/{{ package }}/main.py` mounts a read-only SPARQL endpoint at /sparql with `semantic.sparql(app, sources(), ...)`. It sits beside the tools in the semantic layer: `src/{{ package }}/semantic/sources.py` reads the data through the services, as the tools do, and maps it to RDF in the ontology's terms. The endpoint keeps the dataset it builds. A call of a tool that is not read-only drops it, and the router dependency `drops_sparql_data` in `src/{{ package }}/main.py` drops it after every REST request that is no GET, HEAD or OPTIONS. Code that changes data outside both calls `sparql.invalidate()` itself.
 
 ## Reaching services
 
@@ -54,7 +68,11 @@ A service raises a subclass of `NotFound` or `Conflict` from `src/{{ package }}/
 | tool | `tests/test_tools.py` | `call()` of `tests/mcp.py`, with a session key where facts are recorded |
 | tool declaration | `tests/test_registry.py` | the statements of the tool's semantic metadata |
 | ontology | `tests/test_ontology.py` | HermiT finds no inconsistent class |
+{%- if example %}
+| store | `tests/test_store.py` | the in-memory and the SQL store against the same cases |
+{%- endif %}
+| entity source | `tests/test_sparql.py` | a form-encoded POST of a query to /sparql, as a SPARQL client sends it |
 
 ## Elsewhere
 
-Routes, dependencies, settings, databases behind the store, security, testing and deployment follow the `fastapi` skill, and the result lands in the layer this file names: a database goes behind the store interface, authentication of REST routes in `src/{{ package }}/dependencies.py`. MCP server features beyond semantic tools (resources, prompts, authentication on `app.mcp()`) follow the `fastmcp-server` skill.
+Routes, dependencies, settings, databases behind the store, security, testing and deployment follow the `fastapi` skill, and the result lands in the layer this file names: a database goes behind the store interface, authentication of REST routes in `src/{{ package }}/dependencies.py`, and the same authentication on the SPARQL endpoint through the `dependencies=` of `semantic.sparql()`. MCP server features beyond semantic tools (resources, prompts, authentication on `app.mcp()`) follow the `fastmcp-server` skill.

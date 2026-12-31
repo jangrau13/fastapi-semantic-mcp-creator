@@ -1,5 +1,8 @@
-"""Settings read from the environment, each variable prefixed with {{ package | upper }}_."""
+"""Settings read from the environment, each variable prefixed with {{ package | upper }}_{% if example %}, except the database URL, read from DATABASE_URL{% endif %}."""
 
+{% if example -%}
+from pydantic import Field
+{% endif -%}
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,3 +15,12 @@ class Settings(BaseSettings):
     description: str = {{ description | tojson }}
     data_namespace: str = "https://{{ package | replace('_', '-') }}.example/data#"
     """The IRI namespace of the application's objects: an object of id `x` is `<data_namespace>x` to MCP clients."""
+{%- if example %}
+    database_url: str = Field(default="sqlite:///./{{ package }}.db", validation_alias="DATABASE_URL")
+    """The SQL database the store keeps its tables in: a SQLite file by default, Postgres by a
+    `postgresql+psycopg://user:password@host:port/dbname` URL."""
+{%- endif %}
+    sparql_timeout: float = 10.0
+    """How many seconds a query of the SPARQL endpoint may run."""
+    sparql_row_limit: int = 10_000
+    """How many rows, or statements of a graph, an answer of the SPARQL endpoint may hold."""

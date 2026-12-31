@@ -1,4 +1,4 @@
-"""The settings and the services, each made once per process.
+"""The settings{% if example %}, the database engine{% endif %} and the services, each made once per process.
 
 Routers receive them through the `Annotated` aliases below. Semantic tools call the provider functions directly: the add-on
 reads every tool parameter that is no target, witness or `Facts` as a tool input, so a tool takes no dependency parameter.
@@ -8,11 +8,14 @@ from functools import cache
 from typing import Annotated
 
 from fastapi import Depends
+{%- if example %}
+from sqlalchemy import Engine
+{%- endif %}
 
 from .config import Settings
 {%- if example %}
 from .domain.services import TicketService
-from .domain.store import InMemoryTicketStore
+from .domain.sql_store import SqlTicketStore, create_tables, sql_engine
 {%- else %}
 from .domain.services import AboutService
 {%- endif %}
@@ -26,9 +29,17 @@ def get_settings() -> Settings:
 
 
 @cache
+def get_engine() -> Engine:
+    """The engine of the database at the settings' database URL, its missing tables made when first asked."""
+    engine = sql_engine(get_settings().database_url)
+    create_tables(engine)
+    return engine
+
+
+@cache
 def get_ticket_service() -> TicketService:
-    """The ticket service over the process's store."""
-    return TicketService(InMemoryTicketStore())
+    """The ticket service over the tickets in the database."""
+    return TicketService(SqlTicketStore(get_engine()))
 {%- else %}
 
 

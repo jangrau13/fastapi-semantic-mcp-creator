@@ -1,0 +1,81 @@
+"""The SPARQL endpoint at /sparql as a client of SPARQL endpoints queries it: a form-encoded POST of the query, answered as
+SPARQL results in JSON."""
+
+from typing import Any
+from urllib.parse import urlencode
+
+from fastapi.testclient import TestClient
+
+from {{ package }}.semantic import ontology
+{%- if example %}
+from {{ package }}.semantic.models import object_iri
+from tests.mcp import call, structured
+{%- endif %}
+
+PREFIXES = (
+    f"PREFIX onto: <{ontology.IRI}>\n"
+    "PREFIX owl: <http://www.w3.org/2002/07/owl#>\n"
+    "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n"
+)
+HEADERS = {"Accept": "application/sparql-results+json", "Content-Type": "application/x-www-form-urlencoded"}
+
+
+def answer(client: TestClient, query: str) -> dict[str, Any]:
+    """The JSON answer of `query`."""
+    response = client.post("/sparql", content=urlencode({"query": PREFIXES + query}), headers=HEADERS)
+    assert response.status_code == 200, response.text
+    found: dict[str, Any] = response.json()
+    return found
+
+
+def asked(client: TestClient, query: str) -> bool:
+    return answer(client, query)["boolean"] is True
+{%- if example %}
+
+
+def rows(client: TestClient, query: str) -> list[dict[str, str]]:
+    """The values of each row of a SELECT, by variable."""
+    return [{name: term["value"] for name, term in row.items()} for row in answer(client, query)["results"]["bindings"]]
+
+
+def opened(client: TestClient, title: str, priority: str = "normal") -> str:
+    """The IRI of a ticket opened through the REST API."""
+    response = client.post("/tickets", json={"title": title, "priority": priority})
+    assert response.status_code == 201, response.text
+    return object_iri(response.json()["id"])
+
+
+def counted(client: TestClient) -> int:
+    return int(rows(client, "SELECT (COUNT(?t) AS ?n) WHERE { ?t a onto:Ticket }")[0]["n"])
+
+
+def test_a_select_reads_each_ticket_with_its_class_label_status_and_priority(client: TestClient) -> None:
+    iri = opened(client, "printer jams", "high")
+    query = "SELECT ?t ?label ?status ?priority WHERE { ?t a onto:Ticket ; rdfs:label ?label ; onto:status ?status ; onto:priority ?priority }"
+    assert rows(client, query) == [{"t": iri, "label": "printer jams", "status": "open", "priority": "high"}]
+
+
+def test_an_ask_checks_the_open_precondition_and_follows_a_closing_tool_call(client: TestClient) -> None:
+    iri = opened(client, "printer jams")
+    is_open = "ASK { <" + iri + '> onto:status "open" }'
+    assert asked(client, is_open)
+    structured(call(client, "close_ticket", {"target": {"id": iri}, "resolution": "cleared the tray"}))
+    assert not asked(client, is_open)
+
+
+def test_a_rest_write_shows_in_the_next_query(client: TestClient) -> None:
+    assert counted(client) == 0
+    opened(client, "printer jams")
+    assert counted(client) == 1
+
+
+def test_the_ontology_is_a_named_graph_apart_from_the_tickets(client: TestClient) -> None:
+    assert asked(client, "ASK { GRAPH <" + ontology.IRI + "> { onto:Ticket a owl:Class } }")
+    assert not asked(client, "ASK { ?c a owl:Class }")
+{%- else %}
+
+
+def test_the_endpoint_serves_the_ontology_in_its_named_graph_and_no_data(client: TestClient) -> None:
+    assert asked(client, "ASK { GRAPH <" + ontology.IRI + "> { ?o a owl:Ontology } }")
+    assert not asked(client, "ASK { ?s ?p ?o }")
+{%- endif %}

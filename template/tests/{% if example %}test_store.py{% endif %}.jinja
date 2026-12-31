@@ -1,0 +1,56 @@
+"""The ticket stores keep tickets alike: the in-memory store of the service tests, and the SQL store the application runs on,
+here on the tests' database, which is Postgres when TEST_DATABASE_URL names it and a SQLite file otherwise."""
+
+import os
+
+import pytest
+
+from {{ package }}.dependencies import get_engine
+from {{ package }}.domain.models import Priority, Status, Ticket
+from {{ package }}.domain.sql_store import SqlTicketStore
+from {{ package }}.domain.store import InMemoryTicketStore, TicketStore
+
+
+@pytest.fixture(params=["memory", "sql"])
+def store(request: pytest.FixtureRequest) -> TicketStore:
+    """A store without tickets: the SQL store's tables are emptied before every test."""
+    return InMemoryTicketStore() if request.param == "memory" else SqlTicketStore(get_engine())
+
+
+def ticket(store: TicketStore, title: str) -> Ticket:
+    return Ticket(id=store.new_id(), title=title, priority=Priority.NORMAL, status=Status.OPEN)
+
+
+def test_every_new_id_differs(store: TicketStore) -> None:
+    assert len({store.new_id() for _ in range(5)}) == 5
+
+
+def test_a_kept_ticket_reads_back_and_a_later_put_replaces_it(store: TicketStore) -> None:
+    kept = ticket(store, "printer jams")
+    store.put(kept)
+    assert store.get(kept.id) == kept
+    closed = kept.model_copy(update={"status": Status.CLOSED, "resolution": "cleared the tray"})
+    store.put(closed)
+    assert store.get(kept.id) == closed
+    assert store.all() == [closed]
+
+
+def test_every_ticket_comes_in_the_order_it_was_first_kept(store: TicketStore) -> None:
+    first, second = ticket(store, "printer jams"), ticket(store, "screen flickers")
+    store.put(second)
+    store.put(first)
+    store.put(second.model_copy(update={"priority": Priority.HIGH}))
+    assert [kept.id for kept in store.all()] == [second.id, first.id]
+
+
+def test_an_unknown_id_reads_as_none(store: TicketStore) -> None:
+    assert store.get("ticket-404") is None
+
+
+@pytest.mark.skipif(
+    not os.environ.get("TEST_DATABASE_URL") and not os.environ.get("CI"),
+    reason="set TEST_DATABASE_URL to a postgresql+psycopg://user:password@host:port/dbname URL to run the tests on Postgres",
+)
+def test_the_tests_run_on_postgres() -> None:
+    assert os.environ.get("TEST_DATABASE_URL"), "CI runs the tests on Postgres: set TEST_DATABASE_URL to its service's URL"
+    assert get_engine().dialect.name == "postgresql"

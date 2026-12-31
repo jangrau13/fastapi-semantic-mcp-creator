@@ -9,6 +9,18 @@ jobs:
     runs-on: ubuntu-latest
     env:
       FASTMCP_SEMANTIC_PATH: ${{ github.workspace }}/fastmcp-semantic
+    services:
+      postgres:
+        image: postgres
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,3 +45,5 @@ jobs:
       - name: Run the template's tests
         working-directory: creator
         run: uv run pytest
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/postgres

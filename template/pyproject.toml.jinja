@@ -8,8 +8,15 @@ dependencies = [
     "fastmcp",
     "fastmcp-semantic",
     "owlready2",
+{%- if example %}
+    "psycopg[binary]",
+{%- endif %}
     "pydantic-settings",
     "rdflib>=7",
+{%- if example %}
+    "sqlalchemy>=2",
+    "sqlmodel",
+{%- endif %}
 ]
 
 [dependency-groups]
@@ -21,7 +28,7 @@ dev = [
 {%- if addon_path %}
 fastmcp-semantic = { path = "{{ addon_path }}", editable = true }
 {%- else %}
-fastmcp-semantic = { git = "https://github.com/jangrau13/fastmcp-semantic", tag = "v0.1.0" }
+fastmcp-semantic = { git = "https://github.com/jangrau13/fastmcp-semantic", tag = "v0.2.0" }
 {%- endif %}
 
 [build-system]

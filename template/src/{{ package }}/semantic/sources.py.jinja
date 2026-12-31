@@ -1,0 +1,31 @@
+"""The entity sources of the SPARQL endpoint: the application's objects as RDF, for clients that query SPARQL endpoints.
+
+An `Entities` source gives the values of a tool model about a bound object, such as `TicketView` about its `ticket`. Each
+object is an instance of its ontology class, and each other field is stated with the property the registry publishes for
+it, or with the ontology property `properties` maps it to: a precondition reads the ontology's properties, so a field a
+condition names maps to its property.
+"""
+
+from typing import Any
+
+from fastmcp_semantic import Entities
+{%- if example %}
+
+from ..dependencies import get_ticket_service
+from .models import TicketView, ticket_view
+from .ontology import onto
+
+
+def ticket_views() -> list[TicketView]:
+    """Every ticket as the tools show it."""
+    return [ticket_view(ticket) for ticket in get_ticket_service().all()]
+{%- endif %}
+
+
+def sources() -> list[Entities[Any]]:
+    """The sources of the endpoint's default graph{% if not example %}: none yet, so the endpoint serves the ontology alone{% endif %}."""
+{%- if example %}
+    return [Entities(TicketView, ticket_views, subject="ticket", properties={"status": onto.status, "priority": onto.priority})]
+{%- else %}
+    return []
+{%- endif %}

@@ -1,0 +1,78 @@
+"""Tickets in a SQL database through SQLModel, on SQLite or Postgres: a table of tickets, and a table that numbers new ids.
+
+`create_tables` makes the tables the database lacks and changes no table that exists: a changed table model needs a
+migration, which the application does not run.
+"""
+
+from sqlalchemy import Engine
+from sqlmodel import Field, Session, SQLModel, col, create_engine, select
+
+from .models import Ticket
+
+
+class TicketRow(SQLModel, table=True):
+    """A ticket as a row, numbered in the order the tickets were first kept."""
+
+    __tablename__ = "tickets"
+
+    number: int | None = Field(default=None, primary_key=True)
+    id: str = Field(unique=True, index=True)
+    title: str
+    priority: str
+    status: str
+    resolution: str | None = None
+
+
+class TicketNumber(SQLModel, table=True):
+    """A number taken for a new ticket id."""
+
+    __tablename__ = "ticket_numbers"
+
+    number: int | None = Field(default=None, primary_key=True)
+
+
+def sql_engine(url: str) -> Engine:
+    """The engine of the database at `url`; a SQLite connection may serve the threads FastAPI runs routes in."""
+    connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
+    return create_engine(url, connect_args=connect_args)
+
+
+def create_tables(engine: Engine) -> None:
+    """Makes the tables of every table model that the database lacks."""
+    SQLModel.metadata.create_all(engine)
+
+
+class SqlTicketStore:
+    """A ticket store in the tables of `engine`, which `create_tables` made."""
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+
+    def new_id(self) -> str:
+        with Session(self._engine) as session:
+            taken = TicketNumber()
+            session.add(taken)
+            session.commit()
+            session.refresh(taken)
+            return f"ticket-{taken.number}"
+
+    def get(self, ticket_id: str) -> Ticket | None:
+        with Session(self._engine) as session:
+            row = session.exec(select(TicketRow).where(TicketRow.id == ticket_id)).first()
+            return None if row is None else Ticket.model_validate(row.model_dump())
+
+    def put(self, ticket: Ticket) -> None:
+        data = ticket.model_dump(mode="json")
+        with Session(self._engine) as session:
+            row = session.exec(select(TicketRow).where(TicketRow.id == ticket.id)).first()
+            if row is None:
+                row = TicketRow.model_validate(data)
+            else:
+                row.sqlmodel_update(data)
+            session.add(row)
+            session.commit()
+
+    def all(self) -> list[Ticket]:
+        with Session(self._engine) as session:
+            rows = session.exec(select(TicketRow).order_by(col(TicketRow.number))).all()
+            return [Ticket.model_validate(row.model_dump()) for row in rows]
